@@ -185,9 +185,33 @@ export function applyPrintingChoices<T extends ComboTurnSnapshot>(snapshot: T, c
   };
 }
 
+/** Author's replacement card for one step (keyed by step index). */
+export interface ComboStepCard { cardUniqueId: string; name: string; pitch: number | null; printingId: string; imageUrl: string }
+export type ComboStepCards = Record<string, ComboStepCard>;
+
+/**
+ * The snapshot with whole cards swapped on chosen steps. What the step did
+ * (kind, hit, pitches) stays from the log; only the card shown changes. A
+ * swapped step gets its own card id so it never joins a stack of the logged
+ * card. Returns a copy; bad entries are ignored.
+ */
+export function applyStepCards<T extends ComboTurnSnapshot>(snapshot: T, stepCards: ComboStepCards | undefined | null): T {
+  if (!stepCards || typeof stepCards !== 'object') return snapshot;
+  return {
+    ...snapshot,
+    steps: snapshot.steps.map((st, i) => {
+      const c = stepCards[String(i)];
+      if (!c || typeof c.name !== 'string' || !c.name || !isImageUrl(c.imageUrl) || typeof c.cardUniqueId !== 'string') return st;
+      return { ...st, cardId: `card:${c.cardUniqueId}`, name: c.name, imageUrl: c.imageUrl };
+    }),
+  };
+}
+
 /** Attributes for an article `combo-turn` section → <fab-combo-turn>. */
-export function comboTurnBlockAttrs(section: { type?: string; snapshot?: unknown; captions?: unknown; heading?: string; printings?: ComboPrintingChoices }): Record<string, string | undefined> {
-  const snapshot = section.snapshot ? applyPrintingChoices(section.snapshot as ComboTurnSnapshot, section.printings) : undefined;
+export function comboTurnBlockAttrs(section: { type?: string; snapshot?: unknown; captions?: unknown; heading?: string; printings?: ComboPrintingChoices; stepCards?: ComboStepCards }): Record<string, string | undefined> {
+  const snapshot = section.snapshot
+    ? applyStepCards(applyPrintingChoices(section.snapshot as ComboTurnSnapshot, section.printings), section.stepCards)
+    : undefined;
   return {
     snapshot: snapshot ? JSON.stringify(snapshot) : undefined,
     captions: Array.isArray(section.captions) ? JSON.stringify(section.captions) : undefined,

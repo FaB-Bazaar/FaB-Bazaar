@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildComboTurn, comboTurnCardIds, comboTurnBlockAttrs, applyPrintingChoices, type ComboCardInfo } from './combo-turn';
+import { buildComboTurn, comboTurnCardIds, comboTurnBlockAttrs, applyPrintingChoices, applyStepCards, type ComboCardInfo } from './combo-turn';
 import huntsman from './__fixtures__/combo-turn-huntsman.json';
 import viserai from './__fixtures__/combo-turn-viserai.json';
 
@@ -163,5 +163,42 @@ describe('applyPrintingChoices', () => {
   it('feeds the block: comboTurnBlockAttrs applies the section\'s choices', () => {
     const attrs = comboTurnBlockAttrs({ type: 'combo-turn', snapshot: snapshot(), printings: { nitro_mechanoidc: { printingId: 'p', imageUrl: BACK } } });
     expect(JSON.parse(attrs.snapshot!).steps[5].imageUrl).toBe(BACK);
+  });
+});
+
+describe('applyStepCards', () => {
+  const snapshot = () => buildComboTurn(huntsman as any, 8, CARDS);
+  const ZERO = { cardUniqueId: 'cu-zero', name: 'Zero to Sixty', pitch: 1, printingId: 'p-z', imageUrl: 'https://img/zero' };
+
+  it('replaces the card on one step only, keeping what the step did', () => {
+    const out = applyStepCards(snapshot(), { 0: ZERO });
+    expect(out.steps[0]).toMatchObject({ name: 'Zero to Sixty', imageUrl: 'https://img/zero', kind: 'attack', outcome: 'no-hit' });
+    expect(out.steps[0].pitched[0].name).toBe('Teklo Trebuchet 2000');
+    expect(out.steps[1].name).toBe('Hyper Scrapper');
+  });
+
+  it('gives a swapped step its own card id, so it leaves a stack of the logged card', () => {
+    const out = applyStepCards(snapshot(), { 7: ZERO }); // last Mechanoid swing
+    expect(out.steps[7].cardId).toBe('card:cu-zero');
+    expect(out.steps[6].cardId).toBe('nitro_mechanoidc');
+  });
+
+  it('ignores bad entries and out-of-range steps', () => {
+    const s = snapshot();
+    const out = applyStepCards(s, { 0: { ...ZERO, imageUrl: 'javascript:x' }, 1: { ...ZERO, name: '' }, 99: ZERO } as any);
+    expect(out.steps[0].name).toBe('Throttle');
+    expect(out.steps[1].name).toBe('Hyper Scrapper');
+    expect(out.steps).toHaveLength(8);
+  });
+
+  it('wins over a printing choice for the logged card, in the block attributes', () => {
+    const attrs = comboTurnBlockAttrs({
+      type: 'combo-turn', snapshot: snapshot(),
+      printings: { nitro_mechanoidc: { printingId: 'p', imageUrl: 'https://img/rf-back' } },
+      stepCards: { 4: ZERO },
+    });
+    const steps = JSON.parse(attrs.snapshot!).steps;
+    expect(steps[3].imageUrl).toBe('https://img/rf-back');
+    expect(steps[4]).toMatchObject({ name: 'Zero to Sixty', imageUrl: 'https://img/zero' });
   });
 });
