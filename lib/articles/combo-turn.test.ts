@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildComboTurn, comboTurnCardIds, comboTurnBlockAttrs, type ComboCardInfo } from './combo-turn';
+import { buildComboTurn, comboTurnCardIds, comboTurnBlockAttrs, applyPrintingChoices, type ComboCardInfo } from './combo-turn';
 import huntsman from './__fixtures__/combo-turn-huntsman.json';
 import viserai from './__fixtures__/combo-turn-viserai.json';
 
@@ -130,5 +130,38 @@ describe('comboTurnBlockAttrs', () => {
 
   it('renders nothing useful without a snapshot', () => {
     expect(comboTurnBlockAttrs({ type: 'combo-turn' })).toEqual({ snapshot: undefined, captions: undefined, heading: undefined });
+  });
+});
+
+describe('applyPrintingChoices', () => {
+  const snapshot = () => buildComboTurn(viserai as any, 4, CARDS);
+  const BACK = 'https://imagedelivery.net/acct/DYN092-CF_BACK/public';
+
+  it('swaps the image on every step with that card, and on pitches of it', () => {
+    const out = applyPrintingChoices(snapshot(), {
+      nitro_mechanoidc: { printingId: 'p-back', imageUrl: BACK },
+      supercell_blue: { printingId: 'p-sc', imageUrl: 'https://img/sc-foil' },
+    });
+    const mech = out.steps.filter((s) => s.cardId === 'nitro_mechanoidc');
+    expect(mech).toHaveLength(5);
+    expect(mech.every((s) => s.imageUrl === BACK)).toBe(true);
+    expect(out.steps[3].pitched[0].imageUrl).toBe('https://img/sc-foil');
+    expect(out.steps[0].imageUrl).toBe(CARDS.fast_and_furious_red.imageUrl); // untouched
+  });
+
+  it('leaves the stored snapshot alone and ignores anything that is not an https image', () => {
+    const s = snapshot();
+    const before = JSON.stringify(s);
+    const out = applyPrintingChoices(s, {
+      nitro_mechanoidc: { printingId: 'x', imageUrl: 'javascript:alert(1)' },
+      hit_the_gas_blue: { printingId: 'y', imageUrl: 42 as any },
+    });
+    expect(JSON.stringify(s)).toBe(before);
+    expect(out.steps.find((x) => x.cardId === 'nitro_mechanoidc')!.imageUrl).toBe(CARDS.nitro_mechanoidc.imageUrl);
+  });
+
+  it('feeds the block: comboTurnBlockAttrs applies the section\'s choices', () => {
+    const attrs = comboTurnBlockAttrs({ type: 'combo-turn', snapshot: snapshot(), printings: { nitro_mechanoidc: { printingId: 'p', imageUrl: BACK } } });
+    expect(JSON.parse(attrs.snapshot!).steps[5].imageUrl).toBe(BACK);
   });
 });

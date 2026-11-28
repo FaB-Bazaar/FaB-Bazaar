@@ -18,7 +18,7 @@ import type { DeckPrintingDTO, DeckCategory } from "@/lib/services/contracts/IDe
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 
-function getPrintingLabel(p: any): string {
+export function getPrintingLabel(p: any): string {
   if (!p) return "?";
   const num = p.collector_number || p.set?.toUpperCase() || "?";
   const parts: string[] = [num];

@@ -158,10 +158,38 @@ export function buildComboTurn(
   };
 }
 
-/** Attributes for an article `combo-turn` section → <fab-combo-turn>. */
-export function comboTurnBlockAttrs(section: { type?: string; snapshot?: unknown; captions?: unknown; heading?: string }): Record<string, string | undefined> {
+/** Author's printing choice for a card, keyed by the log's card id. */
+export interface ComboPrintingChoice { printingId: string; imageUrl: string }
+export type ComboPrintingChoices = Record<string, ComboPrintingChoice>;
+
+const isImageUrl = (v: unknown): v is string => typeof v === 'string' && /^https:\/\//.test(v);
+
+/**
+ * The snapshot with the author's printing choices applied: every step with a
+ * chosen card (and every pitch of it) shows that printing's image. Returns a
+ * copy; the stored snapshot stays as frozen. Non-https URLs are ignored.
+ */
+export function applyPrintingChoices<T extends ComboTurnSnapshot>(snapshot: T, choices: ComboPrintingChoices | undefined | null): T {
+  if (!choices || typeof choices !== 'object') return snapshot;
+  const image = (cardId: string, current: string | null) => {
+    const url = choices[cardId]?.imageUrl;
+    return isImageUrl(url) ? url : current;
+  };
   return {
-    snapshot: section.snapshot ? JSON.stringify(section.snapshot) : undefined,
+    ...snapshot,
+    steps: snapshot.steps.map((st) => ({
+      ...st,
+      imageUrl: image(st.cardId, st.imageUrl),
+      pitched: st.pitched.map((p) => ({ ...p, imageUrl: image(p.cardId, p.imageUrl) })),
+    })),
+  };
+}
+
+/** Attributes for an article `combo-turn` section → <fab-combo-turn>. */
+export function comboTurnBlockAttrs(section: { type?: string; snapshot?: unknown; captions?: unknown; heading?: string; printings?: ComboPrintingChoices }): Record<string, string | undefined> {
+  const snapshot = section.snapshot ? applyPrintingChoices(section.snapshot as ComboTurnSnapshot, section.printings) : undefined;
+  return {
+    snapshot: snapshot ? JSON.stringify(snapshot) : undefined,
     captions: Array.isArray(section.captions) ? JSON.stringify(section.captions) : undefined,
     heading: section.heading || undefined,
   };
