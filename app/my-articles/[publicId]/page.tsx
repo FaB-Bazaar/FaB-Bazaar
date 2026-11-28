@@ -39,6 +39,7 @@ import { SectionHeaderEditor } from '@/app/admin/articles/edit/[articleId]/Secti
 import { KeyTakeawaysSectionEditor } from '@/app/admin/articles/edit/[articleId]/KeyTakeawaysSectionEditor';
 import { MatchReportSectionEditor } from '@/app/admin/articles/edit/[articleId]/MatchReportSectionEditor';
 import { DecklistBlockEditor } from '@/app/admin/articles/edit/[articleId]/DecklistBlockEditor';
+import { ComboTurnEditor } from '@/app/admin/articles/edit/[articleId]/ComboTurnEditor';
 import { BuylistBlockEditor } from '@/components/BuylistBlockEditor';
 import { SpotlightCardSectionEditor } from '@/app/admin/articles/edit/[articleId]/SpotlightCardSectionEditor';
 
@@ -482,10 +483,10 @@ export default function EditArticlePage() {
         );
       case 'combo-turn':
         return (
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            Combo turn{section.snapshot ? ` — turn ${section.snapshot.turn} vs ${section.snapshot.opponent?.name}, ${section.snapshot.steps?.length} steps` : ''}.
-            Built from a game log; add or edit it (and its captions) with the MCP article tools.
-          </p>
+          <ComboTurnEditor
+            section={section}
+            onChange={(updates) => updateSection(index, updates)}
+          />
         );
       default:
         return <p>Unknown section type: {section.type}</p>;

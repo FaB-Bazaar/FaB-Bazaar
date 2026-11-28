@@ -23,8 +23,8 @@ export function laneItems(steps: TimelineStep[]): LaneItem[] {
   return items;
 }
 
-/** Playback speed relative to the first prototype (owner call: 1.5x). */
-export const PLAYBACK_SPEED = 1.5;
+/** Playback speed relative to the first prototype (owner call: 1.75x). */
+export const PLAYBACK_SPEED = 1.75;
 
 /** How long a step stays up: enough to read its caption (~16 chars/s). */
 export function stepHoldMs(caption: string, inStack: boolean): number {
@@ -52,4 +52,24 @@ export function frameAt(steps: TimelineStep[], index: number): Frame {
     ? steps.filter((s, i) => i <= visibleUpTo && s.kind === 'attack' && s.cardId === counterCardId).length
     : 0;
   return { visibleUpTo, atEnd, counterCardId, attackCount };
+}
+
+/** Step label by kind; shared by the element and the article editor. */
+export const KIND_LABEL: Record<string, string> = {
+  attack: 'Attack', action: 'Action', activate: 'Activate', hero: 'Hero ability', instant: 'Instant', play: 'Play',
+};
+
+const OUTCOME_SENTENCE: Record<string, string> = {
+  hit: 'Hit.', 'no-hit': 'No hit.', lethal: 'The game ends on this one.',
+};
+
+/**
+ * The caption a step gets when the author wrote none. The editor shows it as
+ * the placeholder, so authors see exactly what readers will.
+ */
+export function autoCaption(step: { name: string; kind: string; outcome?: string; pitched?: { name: string }[] }): string {
+  const parts = [`${step.name}: ${(KIND_LABEL[step.kind] ?? step.kind).toLowerCase()}.`];
+  if (step.pitched?.length) parts.push(`Pitched ${step.pitched.map((p) => p.name).join(', ')}.`);
+  if (step.outcome && OUTCOME_SENTENCE[step.outcome]) parts.push(OUTCOME_SENTENCE[step.outcome]);
+  return parts.join(' ');
 }

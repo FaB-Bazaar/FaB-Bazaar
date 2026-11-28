@@ -8471,7 +8471,7 @@ function laneItems(steps) {
   });
   return items;
 }
-const PLAYBACK_SPEED = 1.5;
+const PLAYBACK_SPEED = 1.75;
 function stepHoldMs(caption, inStack) {
   const floor = inStack ? 1800 : 2400;
   return Math.round(Math.max(floor, 900 + caption.length * 60) / PLAYBACK_SPEED);
@@ -8484,6 +8484,25 @@ function frameAt(steps, index) {
   const attackCount = counterCardId ? steps.filter((s2, i4) => i4 <= visibleUpTo && s2.kind === "attack" && s2.cardId === counterCardId).length : 0;
   return { visibleUpTo, atEnd, counterCardId, attackCount };
 }
+const KIND_LABEL = {
+  attack: "Attack",
+  action: "Action",
+  activate: "Activate",
+  hero: "Hero ability",
+  instant: "Instant",
+  play: "Play"
+};
+const OUTCOME_SENTENCE = {
+  hit: "Hit.",
+  "no-hit": "No hit.",
+  lethal: "The game ends on this one."
+};
+function autoCaption(step) {
+  const parts = [`${step.name}: ${(KIND_LABEL[step.kind] ?? step.kind).toLowerCase()}.`];
+  if (step.pitched?.length) parts.push(`Pitched ${step.pitched.map((p2) => p2.name).join(", ")}.`);
+  if (step.outcome && OUTCOME_SENTENCE[step.outcome]) parts.push(OUTCOME_SENTENCE[step.outcome]);
+  return parts.join(" ");
+}
 var __defProp$2 = Object.defineProperty;
 var __getOwnPropDesc$2 = Object.getOwnPropertyDescriptor;
 var __decorateClass$2 = (decorators, target, key, kind) => {
@@ -8493,14 +8512,6 @@ var __decorateClass$2 = (decorators, target, key, kind) => {
       result = (kind ? decorator(target, key, result) : decorator(result)) || result;
   if (kind && result) __defProp$2(target, key, result);
   return result;
-};
-const KIND_LABEL = {
-  attack: "Attack",
-  action: "Action",
-  activate: "Activate",
-  hero: "Hero ability",
-  instant: "Instant",
-  play: "Play"
 };
 const OUTCOME_LABEL = { hit: "HIT", "no-hit": "NO HIT", lethal: "GAME" };
 const PITCH_COLOR = { 1: "#e03131", 2: "#f2b705", 3: "#3b82f6" };
@@ -8564,12 +8575,7 @@ let FabComboTurn = class extends i$2 {
     return parts.join(" ") || "End of turn.";
   }
   stepText(s2, i4) {
-    const cap = this.captionList[i4];
-    if (cap) return cap;
-    const st = s2.steps[i4];
-    const out = st.outcome ? ` ${OUTCOME_LABEL[st.outcome] === "GAME" ? "The game ends on this one" : st.outcome === "hit" ? "Hit" : "No hit"}.` : "";
-    const paid = st.pitched.length ? ` Pitched ${st.pitched.map((p2) => p2.name).join(", ")}.` : "";
-    return `${st.name}: ${KIND_LABEL[st.kind].toLowerCase()}.${paid}${out}`;
+    return this.captionList[i4]?.trim() || autoCaption(s2.steps[i4]);
   }
   show(i4) {
     const s2 = this.data;

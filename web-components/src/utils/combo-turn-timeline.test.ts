@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { laneItems, stepHoldMs, frameAt } from './combo-turn-timeline';
+import { laneItems, stepHoldMs, frameAt, autoCaption } from './combo-turn-timeline';
 
 const atk = (cardId: string, outcome = 'hit') => ({ cardId, kind: 'attack', outcome });
 const act = (cardId: string) => ({ cardId, kind: 'action' });
@@ -24,10 +24,10 @@ describe('laneItems', () => {
 });
 
 describe('stepHoldMs', () => {
-  it('holds long enough to read the caption, at 1.5x the prototype pace', () => {
-    expect(stepHoldMs('', false)).toBe(1600); // 2400 floor / 1.5
-    expect(stepHoldMs('', true)).toBe(1200); // 1800 floor inside a stack / 1.5
-    expect(stepHoldMs('x'.repeat(100), false)).toBe(4600); // (900 + 100*60) / 1.5
+  it('holds long enough to read the caption, at 1.75x the prototype pace', () => {
+    expect(stepHoldMs('', false)).toBe(1371); // 2400 floor / 1.75
+    expect(stepHoldMs('', true)).toBe(1029); // 1800 floor inside a stack / 1.75
+    expect(stepHoldMs('x'.repeat(100), false)).toBe(3943); // (900 + 100*60) / 1.75
   });
 });
 
@@ -41,5 +41,19 @@ describe('frameAt', () => {
 
   it('has no counter when nothing attacks more than once', () => {
     expect(frameAt([act('a'), atk('b')], 2)).toMatchObject({ attackCount: 0, counterCardId: null });
+  });
+});
+
+describe('autoCaption', () => {
+  const step = (o: any) => ({ cardId: 'x', name: 'Throttle', kind: 'attack', pitched: [], ...o });
+  it('says what the card did, what paid for it and how it went', () => {
+    expect(autoCaption(step({ outcome: 'no-hit', pitched: [{ name: 'Teklo Trebuchet 2000' }] })))
+      .toBe('Throttle: attack. Pitched Teklo Trebuchet 2000. No hit.');
+    expect(autoCaption(step({ outcome: 'hit' }))).toBe('Throttle: attack. Hit.');
+    expect(autoCaption(step({ outcome: 'lethal' }))).toBe('Throttle: attack. The game ends on this one.');
+  });
+  it('names non-attacks by what they are', () => {
+    expect(autoCaption(step({ name: "Maxx 'The Hype' Nitro", kind: 'hero' }))).toBe("Maxx 'The Hype' Nitro: hero ability.");
+    expect(autoCaption(step({ name: 'Cogwerx Base Legs', kind: 'instant' }))).toBe('Cogwerx Base Legs: instant.');
   });
 });

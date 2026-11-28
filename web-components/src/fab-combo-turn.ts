@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { watchTheme, unwatchTheme } from './utils/theme';
-import { laneItems, stepHoldMs, frameAt, type LaneItem } from './utils/combo-turn-timeline';
+import { laneItems, stepHoldMs, frameAt, autoCaption, KIND_LABEL, type LaneItem } from './utils/combo-turn-timeline';
 
 interface Ref { cardId: string; name: string; imageUrl: string | null }
 interface Step extends Ref {
@@ -23,9 +23,6 @@ interface Snapshot {
   deckName?: string;
 }
 
-const KIND_LABEL: Record<Step['kind'], string> = {
-  attack: 'Attack', action: 'Action', activate: 'Activate', hero: 'Hero ability', instant: 'Instant', play: 'Play',
-};
 const OUTCOME_LABEL = { hit: 'HIT', 'no-hit': 'NO HIT', lethal: 'GAME' } as const;
 const PITCH_COLOR: Record<number, string> = { 1: '#e03131', 2: '#f2b705', 3: '#3b82f6' };
 // Life bar scale: the bigger of the opponent's starting life and 40 (CC hero life).
@@ -218,12 +215,7 @@ export class FabComboTurn extends LitElement {
   }
 
   private stepText(s: Snapshot, i: number): string {
-    const cap = this.captionList[i];
-    if (cap) return cap;
-    const st = s.steps[i];
-    const out = st.outcome ? ` ${OUTCOME_LABEL[st.outcome] === 'GAME' ? 'The game ends on this one' : st.outcome === 'hit' ? 'Hit' : 'No hit'}.` : '';
-    const paid = st.pitched.length ? ` Pitched ${st.pitched.map((p) => p.name).join(', ')}.` : '';
-    return `${st.name}: ${KIND_LABEL[st.kind].toLowerCase()}.${paid}${out}`;
+    return this.captionList[i]?.trim() || autoCaption(s.steps[i]);
   }
 
   private show(i: number) {
