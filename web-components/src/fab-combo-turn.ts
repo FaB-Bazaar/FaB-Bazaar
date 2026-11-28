@@ -127,7 +127,11 @@ export class FabComboTurn extends LitElement {
     .pip.on.no-hit { background: var(--ct-track); border-color: var(--ct-miss); color: var(--ct-muted); }
     .pip.on.lethal { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; }
 
-    .caption { margin: 0.25rem 1.25rem 0; padding: 0.625rem 0.75rem; border-left: 3px solid var(--ct-accent); background: var(--ct-accent-soft); border-radius: 0 6px 6px 0; min-height: 3.2em; font-size: 0.92rem; line-height: 1.5; }
+    .caption { margin: 0.25rem 1.25rem 0; padding: 0.625rem 0.75rem; border-left: 3px solid var(--ct-accent); background: var(--ct-accent-soft); border-radius: 0 6px 6px 0; font-size: 0.92rem; line-height: 1.5; display: grid; }
+    /* Every caption sits in the same cell, invisibly, so the box is always as
+       tall as the longest one and the controls below never move while stepping. */
+    .caption > * { grid-area: 1 / 1; }
+    .caption .sizer { visibility: hidden; }
     .caption .step { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; color: var(--ct-accent); }
 
     .controls { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1.25rem 1rem; flex-wrap: wrap; }
@@ -346,9 +350,13 @@ export class FabComboTurn extends LitElement {
           ${items.map((it) => this.renderItem(s, it, visibleUpTo, atEnd))}
         </div></div>
 
-        <div class="caption" aria-live="polite">
-          <span class="step">${atEnd ? 'END OF TURN' : `STEP ${frame + 1} OF ${total}`}</span>
-          ${atEnd ? this.endText(s) : this.stepText(s, frame)}
+        <div class="caption">
+          ${[...s.steps.map((_, i) => ['STEP 00 OF 00', this.stepText(s, i)]), ['END OF TURN', this.endText(s)]].map(([label, text]) => html`
+            <div class="sizer" aria-hidden="true"><span class="step">${label}</span>${text}</div>`)}
+          <div class="current" aria-live="polite">
+            <span class="step">${atEnd ? 'END OF TURN' : `STEP ${frame + 1} OF ${total}`}</span>
+            ${atEnd ? this.endText(s) : this.stepText(s, frame)}
+          </div>
         </div>
 
         <div class="controls">
