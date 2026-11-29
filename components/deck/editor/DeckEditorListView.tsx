@@ -6,7 +6,7 @@ import HighlightFiltersPopover, { type HighlightFilter as HF } from "./Highlight
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { X, Trash2, ArrowLeftRight, Loader2, Archive, ArchiveRestore, ChevronRight, ChevronDown, List, LayoutGrid, RectangleVertical, Plus, ZoomIn, BookmarkPlus, BookOpen, Layers, Heart, Eye, Info, Check } from "lucide-react";
+import { X, Trash2, ArrowLeftRight, Loader2, Archive, ArchiveRestore, ChevronRight, ChevronDown, List, LayoutGrid, RectangleVertical, Plus, ZoomIn, BookmarkPlus, BookOpen, Layers, Heart, Eye, Info, Check, ArrowUpDown } from "lucide-react";
 import { deckTileWidth, isCardGridMode, type DeckViewMode } from "@/lib/deck/deckViewMode";
 import { isEquipmentCompatible, isLibraryCompatible } from "@/lib/deck/zone-compat";
 import { TcgAffiliateLink } from "@/components/tracking";
@@ -28,6 +28,9 @@ import { CardDetailsLightbox, type LightboxCard } from "@/components/cards/CardD
 import { fetchPrintingsForCard, type PrintingResult } from "@/lib/client/hero-pool-cache";
 import { cardTextMatches } from "@/lib/deck/card-text-match";
 import { applyHighlightEvent, matchesHighlight } from "@/lib/deck/highlight-filters";
+import { FOCUS_SORT_OPTIONS, isFocusSortMode, sortFocusCards, type FocusSortMode } from "@/lib/deck/focus-sort";
+
+const FOCUS_SORT_STORAGE_KEY = "deck-focus-sort";
 
 const PITCH_DOT_CLASS: Record<number, string> = {
   1: "bg-red-500",
@@ -2085,7 +2088,7 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
       else setOwnershipFilter(prev => prev === detail.filter ? 'all' : detail.filter);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         setHighlightFilters([]);
         setEnlargedImage(null);
         setEnlargedCard(null);
@@ -2157,6 +2160,18 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownershipFilter]);
 
+  // Focus-overlay sort — remembered per device.
+  const [focusSort, setFocusSort] = useState<FocusSortMode>('grouped');
+  useEffect(() => {
+    const saved = localStorage.getItem(FOCUS_SORT_STORAGE_KEY);
+    if (isFocusSortMode(saved)) setFocusSort(saved);
+  }, []);
+  const changeFocusSort = (v: string) => {
+    if (!isFocusSortMode(v)) return;
+    setFocusSort(v);
+    localStorage.setItem(FOCUS_SORT_STORAGE_KEY, v);
+  };
+
   // Collect matching cards for the focus panel (deduped by printingId, with count)
   const focusCards: Array<{ tile: DeckTileCard; count: number }> = (() => {
     if (!matchingPrintingIds || matchingPrintingIds.size === 0) return [];
@@ -2169,9 +2184,34 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
         else map.set(tile.printingId, { tile, count: 1 });
       }
     }
-    return [...map.values()];
+    // Default "Group by card": deck techs talk about a card once, so every copy
+    // of a name sits together. The header dropdown picks another order.
+    const entries = [...map.values()].map(e => ({
+      e, name: e.tile.name, pitch: e.tile.pitch, cost: e.tile.cost, power: e.tile.power,
+      count: e.count, tcgLow: e.tile.tcgLow,
+    }));
+    return sortFocusCards(entries, focusSort).map(x => x.e);
   })();
   const focusTotal = focusCards.reduce((sum, { count }) => sum + count, 0);
+  const focusOverlayOpen = focusCards.length > 0 && !hoverMode && !inPlaceHighlight && isCardGridMode(viewMode);
+
+  // Esc with the card lightbox up closes just the lightbox — so a lightbox
+  // opened from the focus overlay returns to it. Capture phase beats the HUD's
+  // and this view's own Esc handlers, which would clear the highlight filter.
+  const lightboxOpen = !!(enlargedCard || enlargedImage);
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setEnlargedImage(null);
+      setEnlargedCard(null);
+      setEnlargedSource(null);
+    };
+    document.addEventListener('keydown', onEsc, true);
+    return () => document.removeEventListener('keydown', onEsc, true);
+  }, [lightboxOpen]);
 
   // Dynamically size focus overlay cards — shrink if 3+ rows would result
   const focusCardWidth = (() => {
@@ -2925,9 +2965,10 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
 
       {/* Filter focus overlay — dims the deck and shows matching cards floating in from their positions */}
       {/* In hover mode, skip the overlay — tiles show highlight/dim in-place instead */}
-      {focusCards.length > 0 && !hoverMode && !inPlaceHighlight && isCardGridMode(viewMode) && (
+      {focusOverlayOpen && (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <div
+          data-testid="deck-focus-overlay"
           className="fixed inset-0 z-[500] bg-black/80 backdrop-blur-sm flex flex-col"
           onClick={() => setHighlightFilters([])}
         >
@@ -2940,12 +2981,31 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
               <span className="text-sm font-semibold text-amber-400">{focusTotal} {focusTotal === 1 ? 'card' : 'cards'}</span>
               {focusFilterLabel && <span className="text-xs text-gray-500">{focusFilterLabel}</span>}
             </div>
+            <div className="flex items-center gap-2">
+            <Select value={focusSort} onValueChange={changeFocusSort}>
+              <SelectTrigger
+                aria-label="Sort cards"
+                className="h-9 w-[200px] border-gray-600 bg-gray-900 text-sm text-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <ArrowUpDown className="mr-1.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+                <SelectValue />
+              </SelectTrigger>
+              {/* The overlay sits at z-[500]; the select portals to <body>, so lift it above. */}
+              <SelectContent className="z-[600] border-gray-600 bg-gray-900 text-gray-200">
+                {FOCUS_SORT_OPTIONS.map(o => (
+                  <SelectItem key={o.value} value={o.value} className="text-sm focus:bg-gray-700 focus:text-white">
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <button
               type="button"
               onClick={() => setHighlightFilters([])}
               className="text-gray-400 hover:text-white text-xl leading-none px-2 transition-colors"
               title="Clear filter"
             >×</button>
+            </div>
           </div>
 
           {/* Centered scrollable card grid — clicking empty space closes the overlay */}
@@ -2954,15 +3014,27 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
               {focusCards.map(({ tile, count }) => {
                 const isMeld = tile.name.includes(' // ');
                 return (
-                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+                // Click/Enter opens the card-details lightbox; ←/→ there walk these overlay cards.
                 <div
                   key={tile.printingId}
                   ref={el => {
                     if (el) overlayCardRefs.current.set(tile.printingId, el);
                     else overlayCardRefs.current.delete(tile.printingId);
                   }}
-                  className="relative cursor-pointer group"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${tile.name} details`}
+                  className="relative cursor-pointer group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   style={{ width: isMeld ? Math.round(focusCardWidth * 1.64) : focusCardWidth, opacity: 0 }}
+                  onClick={e => {
+                    e.stopPropagation();
+                    openCardLightbox(tile.printingId, { url: tile.imageUrl || '', name: tile.name });
+                  }}
+                  onKeyDown={e => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    openCardLightbox(tile.printingId, { url: tile.imageUrl || '', name: tile.name });
+                  }}
                 >
                   <FoilCardImage
                     foiling={tile.foiling}
@@ -2971,7 +3043,6 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
                     className="w-full rounded-lg shadow-xl ring-1 ring-white/10 group-hover:ring-amber-400/70 group-hover:scale-[1.04] transition-transform duration-150"
                     imgClassName="w-full"
                     style={{ aspectRatio: isMeld ? '4/3' : '3/4', display: 'block' }}
-                    expandable
                   />
                   <div className="mt-1.5 text-center">
                     <span className="text-xs font-bold text-white font-mono">{count}×</span>
@@ -2990,11 +3061,16 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
         <HoverImagePreview imageUrl={hoveredImage.url} cardName={hoveredImage.name} onDismiss={() => setHoveredImage(null)} />
       )}
 
-      {/* Card details lightbox — ←/→ walk the tiles in display order */}
+      {/* Card details lightbox — ←/→ walk the tiles in display order, or only the
+          focus overlay's cards while it is open (deck-tech walk-through of one filter) */}
       {enlargedCard && (() => {
         const order: string[] = [];
-        for (const sec of [...tileSections.filter(s => s.key === 'hero'), ...tileTopSections, ...tileRestSections]) {
-          for (const t of sec.tiles) if (!order.includes(t.printingId)) order.push(t.printingId);
+        if (focusOverlayOpen) {
+          for (const { tile } of focusCards) order.push(tile.printingId);
+        } else {
+          for (const sec of [...tileSections.filter(s => s.key === 'hero'), ...tileTopSections, ...tileRestSections]) {
+            for (const t of sec.tiles) if (!order.includes(t.printingId)) order.push(t.printingId);
+          }
         }
         const idx = order.indexOf(enlargedCard.printing.printing_id);
         const go = (i: number) => {

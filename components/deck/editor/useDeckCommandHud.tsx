@@ -73,6 +73,8 @@ export function useDeckCommandHud({ deck, deckId, canEdit, openQuickAdd, activeT
       }
 
       if (e.key === 'Escape') {
+        // Already handled (an open select/menu closing itself) — not a clear.
+        if (e.defaultPrevented) return;
         if (chordMode) { resetChord(); return; }
         // Double-Escape: if no chord active, clear all highlight filters
         window.dispatchEvent(new CustomEvent('deck-highlight-clear'));
