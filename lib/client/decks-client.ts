@@ -437,6 +437,19 @@ export async function listDeckVersions(
  * Save the deck's current cards as a new version. `created` is false when the
  * list has not changed since the latest version (nothing new is stored).
  */
+/** Start editing from saved version N (its cards replace the deck's; unsaved changes are saved as a version first). */
+export async function editFromDeckVersion(
+  publicId: string,
+  versionNumber: number
+): Promise<ApiResponse<{ versionNumber: number; savedFirst: DeckVersionSummary | null; missing: string[] }>> {
+  try {
+    const response = await fetch(`/api/decks/${publicId}/versions/${versionNumber}/edit`, { method: 'POST' });
+    return await handleResponse<{ versionNumber: number; savedFirst: DeckVersionSummary | null; missing: string[] }>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
 export async function saveDeckVersion(
   publicId: string,
   label?: string

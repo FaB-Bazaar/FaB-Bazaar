@@ -12,6 +12,7 @@ import { nanoid } from 'nanoid';
 import { db } from '@/lib/postgres/db';
 import { users, decks, deckCards, deckVersions, printings, cards } from '@/lib/postgres/schema';
 import { PostgresDeckService } from './PostgresDeckService';
+import { DECK_VERSION_NOT_EDITABLE, DECK_VERSION_NOT_FOUND, versionFingerprint } from '@/lib/deck/deck-versions';
 
 const service = new PostgresDeckService();
 
@@ -106,14 +107,35 @@ describe('saveDeckVersion', () => {
     expect(rows[0].n).toBe(1);
   });
 
-  it('saves again once the list goes back to an older one (only the latest version is compared)', async () => {
+  it('does not save a list that matches an OLDER version — it answers with that version', async () => {
     await service.saveDeckVersion(publicId, ownerId, {});
     await setQuantity(fixtures[0].printingId, 2);
     await service.saveDeckVersion(publicId, ownerId, {});
     await setQuantity(fixtures[0].printingId, 3);
     const back = await service.saveDeckVersion(publicId, ownerId, {});
-    expect(back.success && back.data.created).toBe(true);
-    expect(back.success && back.data.version.versionNumber).toBe(3);
+    expect(back.success && back.data.created).toBe(false);
+    expect(back.success && back.data.version.versionNumber).toBe(1);
+  });
+
+  it('marks the saved (or matched) version as the one the deck is being worked from', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 2);
+    await service.saveDeckVersion(publicId, ownerId, {});
+    let deck = await service.findById(deckId, ownerId);
+    expect(deck.success && deck.data?.workingFromVersion).toBe(2);
+    await setQuantity(fixtures[0].printingId, 3);
+    await service.saveDeckVersion(publicId, ownerId, {});
+    deck = await service.findById(deckId, ownerId);
+    expect(deck.success && deck.data?.workingFromVersion).toBe(1);
+  });
+
+  it('lists each version with the same fingerprint the browser computes', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    const list = await service.listDeckVersions(publicId, ownerId);
+    const one = await service.getDeckVersion(publicId, ownerId, 1);
+    expect(list.success && one.success).toBe(true);
+    if (!list.success || !one.success) return;
+    expect(list.data[0].fingerprint).toBe(versionFingerprint(one.data!.snapshot.cards));
   });
 
   it('keeps an old version unchanged when the deck is edited afterwards', async () => {
@@ -243,5 +265,84 @@ describe('getDeckVersionAsDeck', () => {
   it('refuses someone who cannot edit the deck', async () => {
     await service.saveDeckVersion(publicId, ownerId, {});
     expect((await service.getDeckVersionAsDeck(publicId, strangerId, 1)).success).toBe(false);
+  });
+});
+
+describe('editFromVersion', () => {
+  const zones = async () => (await liveCards()).map(r => [r.printingId, r.category, r.quantity]);
+
+  it('puts the version\'s cards, format and hero back into the deck and works from that version', async () => {
+    await service.saveDeckVersion(publicId, ownerId, { label: 'main' });
+    const v1 = await zones();
+    // Brew on: different cards, format and hero, then save that as version 2.
+    await db.delete(deckCards).where(eq(deckCards.deckId, deckId));
+    await db.insert(deckCards).values({ id: nanoid(21), deckId, printingId: fixtures[2].printingId, quantity: 1, category: 'maindeck' });
+    await db.update(decks).set({ format: 'Blitz', heroName: 'Other Hero' }).where(eq(decks.id, deckId));
+    await service.saveDeckVersion(publicId, ownerId, { label: 'spicy' });
+
+    const r = await service.editFromVersion(publicId, ownerId, 1);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data).toMatchObject({ versionNumber: 1, savedFirst: null, missing: [] });
+    expect(await zones()).toEqual(v1);
+    const deck = await service.findById(deckId, ownerId);
+    expect(deck.success && deck.data).toMatchObject({ format: 'Classic Constructed', heroName: 'Test Hero', workingFromVersion: 1 });
+  });
+
+  it('saves unsaved changes as a new version first, so nothing is lost', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 1);
+
+    const r = await service.editFromVersion(publicId, ownerId, 1);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data.savedFirst?.versionNumber).toBe(2);
+    expect(r.data.savedFirst?.label).toMatch(/before .*version 1/i);
+    const v2 = await service.getDeckVersion(publicId, ownerId, 2);
+    const kept = v2.success ? v2.data!.snapshot.cards.find(c => c.printingId === fixtures[0].printingId) : null;
+    expect(kept?.quantity).toBe(1);
+    // and the deck is back to version 1
+    const row = (await liveCards()).find(c => c.printingId === fixtures[0].printingId);
+    expect(row?.quantity).toBe(3);
+  });
+
+  it('keeps a card\'s note when the card stays in the same zone', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await db.update(deckCards).set({ notes: 'keep me' }).where(and(eq(deckCards.deckId, deckId), eq(deckCards.printingId, fixtures[0].printingId)));
+    await setQuantity(fixtures[1].printingId, 1);
+    await service.editFromVersion(publicId, ownerId, 1);
+    const [row] = await db.select({ notes: deckCards.notes }).from(deckCards)
+      .where(and(eq(deckCards.deckId, deckId), eq(deckCards.printingId, fixtures[0].printingId)));
+    expect(row.notes).toBe('keep me');
+  });
+
+  it('leaves out a printing that no longer exists and names it', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await db.update(deckVersions).set({
+      snapshot: sql`jsonb_set(${deckVersions.snapshot}, '{cards}', (${deckVersions.snapshot}->'cards') || ${JSON.stringify([{ printingId: 'gone-printing', cardUniqueId: null, name: 'Vanished Card', pitch: 1, quantity: 2, category: 'maindeck' }])}::jsonb)`,
+    }).where(eq(deckVersions.deckId, deckId));
+    const r = await service.editFromVersion(publicId, ownerId, 1);
+    expect(r.success && r.data.missing).toEqual(['Vanished Card']);
+    expect((await liveCards()).map(c => c.printingId)).not.toContain('gone-printing');
+  });
+
+  it('lets a co-owner do it', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    expect((await service.editFromVersion(publicId, coOwnerId, 1)).success).toBe(true);
+  });
+
+  it('refuses anyone else and changes nothing', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 1);
+    const r = await service.editFromVersion(publicId, strangerId, 1);
+    expect(r).toEqual({ success: false, error: DECK_VERSION_NOT_EDITABLE });
+    expect((await liveCards()).find(c => c.printingId === fixtures[0].printingId)?.quantity).toBe(1);
+  });
+
+  it('answers not found for a version the deck does not have, and changes nothing', async () => {
+    const before = await zones();
+    const r = await service.editFromVersion(publicId, ownerId, 9);
+    expect(r).toEqual({ success: false, error: DECK_VERSION_NOT_FOUND });
+    expect(await zones()).toEqual(before);
   });
 });

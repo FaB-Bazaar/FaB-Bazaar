@@ -41,6 +41,8 @@ export interface DeckVersionSummary {
   label: string | null
   createdAt: string
   counts: Record<VersionZone, number>
+  /** `versionFingerprint` of the version's cards — lets the page tell which saved version the live deck matches. */
+  fingerprint: string
 }
 
 export interface DeckVersion extends DeckVersionSummary {
@@ -97,6 +99,49 @@ export function versionContentKey(cards: VersionCard[]): string {
     .map(c => `${c.category}:${c.printingId}:${c.quantity}`)
     .sort()
     .join('\n')
+}
+
+/**
+ * A short, sync fingerprint of `versionContentKey` (FNV-1a, 2 × 32 bits) that
+ * the browser and the server compute the same way, so the page can tell which
+ * saved version the live deck matches without sending whole lists. Not a
+ * security hash — the server's skip-a-duplicate check uses `content_hash`.
+ */
+export function versionFingerprint(cards: VersionCard[]): string {
+  const key = versionContentKey(cards)
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ key.length
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
+}
+
+/**
+ * Where the live deck stands against its saved versions:
+ * - `none`: nothing saved yet;
+ * - `saved`: the cards are exactly version N (the one being worked on wins a tie);
+ * - `edited`: changed since `basedOn` (the version the editor started from, if it still exists).
+ */
+export type WorkingCopyState =
+  | { kind: 'none' }
+  | { kind: 'saved'; versionNumber: number }
+  | { kind: 'edited'; basedOn: number | null }
+
+export function workingCopyState(
+  versions: DeckVersionSummary[],
+  workingFrom: number | null,
+  liveFingerprint: string,
+): WorkingCopyState {
+  if (versions.length === 0) return { kind: 'none' }
+  const matches = versions.filter(v => v.fingerprint === liveFingerprint)
+  if (matches.length > 0) {
+    const pick = matches.find(v => v.versionNumber === workingFrom) ?? matches[0]
+    return { kind: 'saved', versionNumber: pick.versionNumber }
+  }
+  const base = versions.some(v => v.versionNumber === workingFrom) ? workingFrom : null
+  return { kind: 'edited', basedOn: base }
 }
 
 export function versionCounts(cards: VersionCard[]): Record<VersionZone, number> {
@@ -184,4 +229,23 @@ export function sanitizeVersionLabel(input: unknown): string | null {
   if (typeof input !== 'string') return null
   const label = input.replace(/\s+/g, ' ').trim().slice(0, MAX_VERSION_LABEL_LENGTH).trim()
   return label || null
+}
+
+/**
+ * The words the header's version picker uses for the deck's own (editable)
+ * list: `trigger` on the button, `detail` under it in the menu, and whether it
+ * holds changes no version has (the page then offers "Save as version N").
+ */
+export function workingCopyLabel(
+  state: WorkingCopyState,
+  versions: DeckVersionSummary[],
+): { trigger: string; detail: string; edited: boolean } {
+  const named = (n: number) => {
+    const label = versions.find(v => v.versionNumber === n)?.label
+    return `Version ${n}${label ? ` — ${label}` : ''}`
+  }
+  if (state.kind === 'none') return { trigger: 'Current deck', detail: 'Not saved as a version yet', edited: false }
+  if (state.kind === 'saved') return { trigger: named(state.versionNumber), detail: `Same as version ${state.versionNumber}`, edited: false }
+  if (state.basedOn == null) return { trigger: 'Unsaved changes', detail: 'Not saved as a version yet', edited: true }
+  return { trigger: `Version ${state.basedOn} · edited`, detail: `Changed since version ${state.basedOn} — not saved yet`, edited: true }
 }

@@ -15,7 +15,7 @@ import { eq, and, sql, inArray, desc, asc, or } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { createHash } from 'node:crypto';
 import {
-  DECK_VERSION_EMPTY, DECK_VERSION_NOT_EDITABLE, DECK_VERSION_NOT_FOUND, normalizeVersionCards, sanitizeVersionLabel, versionContentKey, versionCounts,
+  DECK_VERSION_EMPTY, DECK_VERSION_NOT_EDITABLE, DECK_VERSION_NOT_FOUND, normalizeVersionCards, sanitizeVersionLabel, versionContentKey, versionCounts, versionFingerprint,
   type DeckVersion, type DeckVersionSnapshot, type DeckVersionSummary, type VersionCard,
 } from '@/lib/deck/deck-versions';
 import { sumOwnedByPrintingId, sumForTradeByPrintingId } from '../inventory/ownership-queries';
@@ -243,6 +243,7 @@ export class PostgresDeckService implements IDeckService {
       metafyGuideId: deckRow.metafyGuideId || undefined,
       availableOnTalishar: deckRow.availableOnTalishar ?? false,
       talisharVersion: deckRow.talisharVersion ?? null,
+      workingFromVersion: deckRow.workingFromVersion ?? null,
       featured: deckRow.featured ?? false,
       isSystemDeck: deckRow.isSystemDeck ?? false,
 
@@ -890,7 +891,30 @@ export class PostgresDeckService implements IDeckService {
       label: row.label,
       createdAt: row.createdAt.toISOString(),
       counts: versionCounts(snapshot?.cards ?? []),
+      fingerprint: versionFingerprint(snapshot?.cards ?? []),
     };
+  }
+
+  /** The deck's cards in the shape a version stores (`exec` = db or a transaction). */
+  private async liveVersionCards(exec: Pick<typeof db, 'select'>, deckId: string): Promise<VersionCard[]> {
+    const rows = await exec
+      .select({
+        printingId: deckCards.printingId,
+        cardUniqueId: printings.cardUniqueId,
+        name: cards.displayName,
+        pitch: cards.pitch,
+        quantity: deckCards.quantity,
+        category: deckCards.category,
+      })
+      .from(deckCards)
+      .innerJoin(printings, eq(printings.printingId, deckCards.printingId))
+      .innerJoin(cards, eq(cards.cardUniqueId, printings.cardUniqueId))
+      .where(eq(deckCards.deckId, deckId));
+    return normalizeVersionCards(rows as VersionCard[]);
+  }
+
+  private static versionHash(versionCards: VersionCard[]): string {
+    return createHash('sha256').update(versionContentKey(versionCards)).digest('hex');
   }
 
   async saveDeckVersion(
@@ -902,23 +926,10 @@ export class PostgresDeckService implements IDeckService {
       const deck = await this.editableDeckForVersions(publicId, userId);
       if (!deck) return { success: false, error: DECK_VERSION_NOT_EDITABLE };
 
-      const rows = await db
-        .select({
-          printingId: deckCards.printingId,
-          cardUniqueId: printings.cardUniqueId,
-          name: cards.displayName,
-          pitch: cards.pitch,
-          quantity: deckCards.quantity,
-          category: deckCards.category,
-        })
-        .from(deckCards)
-        .innerJoin(printings, eq(printings.printingId, deckCards.printingId))
-        .innerJoin(cards, eq(cards.cardUniqueId, printings.cardUniqueId))
-        .where(eq(deckCards.deckId, deck.id));
-      const versionCards = normalizeVersionCards(rows as VersionCard[]);
+      const versionCards = await this.liveVersionCards(db, deck.id);
       if (versionCards.length === 0) return { success: false, error: DECK_VERSION_EMPTY };
 
-      const contentHash = createHash('sha256').update(versionContentKey(versionCards)).digest('hex');
+      const contentHash = PostgresDeckService.versionHash(versionCards);
       const snapshot: DeckVersionSnapshot = { name: deck.name, format: deck.format, heroName: deck.heroName, cards: versionCards };
       const columns = {
         versionNumber: deckVersions.versionNumber, label: deckVersions.label,
@@ -927,12 +938,22 @@ export class PostgresDeckService implements IDeckService {
 
       // Two saves at once would both pick the same next number; the unique
       // (deck, number) index rejects one, which then re-reads. Bounded.
+      // The saved list becomes the one the deck is worked from (the page's
+      // "Version N" label), whether it was just saved or already was a version.
+      const workFrom = (versionNumber: number) =>
+        db.update(decks).set({ workingFromVersion: versionNumber }).where(eq(decks.id, deck.id));
       for (let attempt = 0; attempt < 3; attempt++) {
-        const [latest] = await db.select(columns).from(deckVersions)
-          .where(eq(deckVersions.deckId, deck.id)).orderBy(desc(deckVersions.versionNumber)).limit(1);
-        if (latest && latest.contentHash === contentHash) {
-          return { success: true, data: { version: this.toVersionSummary(latest), created: false } };
+        // Any saved version with this exact list (not only the latest): going
+        // back to an older list is that version again, not a new one.
+        const [same] = await db.select(columns).from(deckVersions)
+          .where(and(eq(deckVersions.deckId, deck.id), eq(deckVersions.contentHash, contentHash)))
+          .orderBy(desc(deckVersions.versionNumber)).limit(1);
+        if (same) {
+          await workFrom(same.versionNumber);
+          return { success: true, data: { version: this.toVersionSummary(same), created: false } };
         }
+        const [latest] = await db.select({ versionNumber: deckVersions.versionNumber }).from(deckVersions)
+          .where(eq(deckVersions.deckId, deck.id)).orderBy(desc(deckVersions.versionNumber)).limit(1);
         try {
           const [inserted] = await db.insert(deckVersions).values({
             id: nanoid(21),
@@ -943,6 +964,7 @@ export class PostgresDeckService implements IDeckService {
             snapshot,
             createdBy: userId,
           }).returning(columns);
+          await workFrom(inserted.versionNumber);
           return { success: true, data: { version: this.toVersionSummary(inserted), created: true } };
         } catch (error) {
           const code = (error as any)?.code ?? (error as any)?.cause?.code;
@@ -953,6 +975,97 @@ export class PostgresDeckService implements IDeckService {
     } catch (error) {
       console.error('[deck versions] failed to save the version:', error);
       return { success: false, error: error instanceof Error ? error.message : 'Failed to save the version' };
+    }
+  }
+
+  async editFromVersion(
+    publicId: string,
+    userId: string,
+    versionNumber: number
+  ): AsyncResult<{ versionNumber: number; savedFirst: DeckVersionSummary | null; missing: string[] }> {
+    try {
+      return await db.transaction(async tx => {
+        // Lock the deck so a card added meanwhile can't slip between the
+        // backup and the swap.
+        const [deck] = await tx
+          .select({ id: decks.id, name: decks.name, format: decks.format, heroName: decks.heroName })
+          .from(decks)
+          .where(and(eq(decks.publicId, publicId), or(eq(decks.userId, userId), sql`${userId} = ANY(${decks.coOwners})`)))
+          .limit(1)
+          .for('update');
+        if (!deck) return { success: false as const, error: DECK_VERSION_NOT_EDITABLE };
+
+        const [target] = await tx
+          .select({ snapshot: deckVersions.snapshot })
+          .from(deckVersions)
+          .where(and(eq(deckVersions.deckId, deck.id), eq(deckVersions.versionNumber, versionNumber)))
+          .limit(1);
+        if (!target) return { success: false as const, error: DECK_VERSION_NOT_FOUND };
+        const snapshot = target.snapshot as DeckVersionSnapshot;
+
+        // Unsaved changes become a version first — the swap below must never lose a list.
+        let savedFirst: DeckVersionSummary | null = null;
+        const live = await this.liveVersionCards(tx, deck.id);
+        if (live.length > 0) {
+          const contentHash = PostgresDeckService.versionHash(live);
+          const [same] = await tx.select({ id: deckVersions.id }).from(deckVersions)
+            .where(and(eq(deckVersions.deckId, deck.id), eq(deckVersions.contentHash, contentHash))).limit(1);
+          if (!same) {
+            const [latest] = await tx.select({ versionNumber: deckVersions.versionNumber }).from(deckVersions)
+              .where(eq(deckVersions.deckId, deck.id)).orderBy(desc(deckVersions.versionNumber)).limit(1);
+            const [inserted] = await tx.insert(deckVersions).values({
+              id: nanoid(21),
+              deckId: deck.id,
+              versionNumber: (latest?.versionNumber ?? 0) + 1,
+              label: sanitizeVersionLabel(`Before switching to version ${versionNumber}`),
+              contentHash,
+              snapshot: { name: deck.name, format: deck.format, heroName: deck.heroName, cards: live } satisfies DeckVersionSnapshot,
+              createdBy: userId,
+            }).returning({
+              versionNumber: deckVersions.versionNumber, label: deckVersions.label,
+              createdAt: deckVersions.createdAt, snapshot: deckVersions.snapshot,
+            });
+            savedFirst = this.toVersionSummary(inserted);
+          }
+        }
+
+        const wanted = normalizeVersionCards(snapshot.cards ?? []);
+        const ids = [...new Set(wanted.map(c => c.printingId))];
+        const existing = ids.length > 0
+          ? new Set((await tx.select({ id: printings.printingId }).from(printings).where(inArray(printings.printingId, ids))).map(r => r.id))
+          : new Set<string>();
+        const notes = new Map(
+          (await tx.select({ printingId: deckCards.printingId, category: deckCards.category, notes: deckCards.notes })
+            .from(deckCards).where(eq(deckCards.deckId, deck.id)))
+            .filter(r => r.notes)
+            .map(r => [`${r.category}|${r.printingId}`, r.notes]),
+        );
+
+        await tx.delete(deckCards).where(eq(deckCards.deckId, deck.id));
+        const keep = wanted.filter(c => existing.has(c.printingId));
+        if (keep.length > 0) {
+          await tx.insert(deckCards).values(keep.map(c => ({
+            id: nanoid(21),
+            deckId: deck.id,
+            printingId: c.printingId,
+            quantity: c.quantity,
+            category: c.category,
+            notes: notes.get(`${c.category}|${c.printingId}`) ?? null,
+          })));
+        }
+        await tx.update(decks).set({
+          format: snapshot.format ?? deck.format,
+          heroName: snapshot.heroName ?? deck.heroName,
+          workingFromVersion: versionNumber,
+          updatedAt: new Date(),
+        }).where(eq(decks.id, deck.id));
+
+        const missing = [...new Set(wanted.filter(c => !existing.has(c.printingId)).map(c => c.name))];
+        return { success: true as const, data: { versionNumber, savedFirst, missing } };
+      });
+    } catch (error) {
+      console.error('[deck versions] failed to start editing from a version:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to open the version for editing' };
     }
   }
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { DeckDTO } from '@/lib/services/contracts/IDeckService'
 import {
   applyVersionToDeck, deckToVersionCards, diffVersionCards, normalizeVersionCards, sanitizeVersionLabel,
-  versionContentKey, versionCounts, type VersionCard,
+  versionContentKey, versionCounts, versionFingerprint, workingCopyLabel, workingCopyState, type DeckVersionSummary, type VersionCard,
 } from './deck-versions'
 
 const vc = (name: string, quantity: number, category: VersionCard['category'], pitch: number | null = null, printingId = `${name}-${pitch ?? 0}`): VersionCard =>
@@ -174,5 +174,71 @@ describe('applyVersionToDeck', () => {
     applyVersionToDeck(live, saved)
     expect(live.maindeck).toEqual([{ printingId: 'live-main' }])
     expect(live.format).toBe('Classic Constructed')
+  })
+})
+
+describe('versionFingerprint', () => {
+  it('is the same for the same list in any order, whatever the card names say', () => {
+    const a = [vc('Sink Below', 3, 'maindeck', 3), vc('Anothos', 1, 'equipment')]
+    const b = [{ ...vc('Anothos', 1, 'equipment'), name: 'renamed' }, vc('Sink Below', 3, 'maindeck', 3)]
+    expect(versionFingerprint(a)).toBe(versionFingerprint(b))
+  })
+
+  it('changes when a quantity or a zone changes', () => {
+    const base = versionFingerprint([vc('Sink Below', 3, 'maindeck', 3)])
+    expect(versionFingerprint([vc('Sink Below', 2, 'maindeck', 3)])).not.toBe(base)
+    expect(versionFingerprint([vc('Sink Below', 3, 'inventory', 3)])).not.toBe(base)
+  })
+})
+
+describe('workingCopyState', () => {
+  const summary = (versionNumber: number, fingerprint: string): DeckVersionSummary => ({
+    versionNumber, label: null, createdAt: '2026-11-01T00:00:00.000Z', fingerprint,
+    counts: { hero: 0, equipment: 0, maindeck: 0, inventory: 0, benched: 0, tokens: 0 },
+  })
+
+  it('is "none" while the deck has no saved versions', () => {
+    expect(workingCopyState([], null, 'x')).toEqual({ kind: 'none' })
+  })
+
+  it('is "saved" when the deck matches a saved version', () => {
+    expect(workingCopyState([summary(2, 'b'), summary(1, 'a')], null, 'a')).toEqual({ kind: 'saved', versionNumber: 1 })
+  })
+
+  it('prefers the version being worked on when two versions hold the same list', () => {
+    expect(workingCopyState([summary(3, 'a'), summary(1, 'a')], 1, 'a')).toEqual({ kind: 'saved', versionNumber: 1 })
+  })
+
+  it('is "edited" from the version being worked on once the list differs', () => {
+    expect(workingCopyState([summary(2, 'b'), summary(1, 'a')], 1, 'z')).toEqual({ kind: 'edited', basedOn: 1 })
+  })
+
+  it('has no base when the deck was never started from a version that still exists', () => {
+    expect(workingCopyState([summary(1, 'a')], null, 'z')).toEqual({ kind: 'edited', basedOn: null })
+    expect(workingCopyState([summary(1, 'a')], 7, 'z')).toEqual({ kind: 'edited', basedOn: null })
+  })
+})
+
+describe('workingCopyLabel', () => {
+  const v = (versionNumber: number, label: string | null = null): DeckVersionSummary => ({
+    versionNumber, label, createdAt: '2026-11-01T00:00:00.000Z', fingerprint: String(versionNumber),
+    counts: { hero: 0, equipment: 0, maindeck: 0, inventory: 0, benched: 0, tokens: 0 },
+  })
+  const versions = [v(2, 'no ab'), v(1)]
+
+  it('says "Current deck" while nothing is saved', () => {
+    expect(workingCopyLabel({ kind: 'none' }, [])).toEqual({ trigger: 'Current deck', detail: 'Not saved as a version yet', edited: false })
+  })
+
+  it('names the version the deck matches', () => {
+    expect(workingCopyLabel({ kind: 'saved', versionNumber: 2 }, versions)).toEqual({ trigger: 'Version 2 — no ab', detail: 'Same as version 2', edited: false })
+  })
+
+  it('marks the version as edited once the cards change', () => {
+    expect(workingCopyLabel({ kind: 'edited', basedOn: 1 }, versions)).toEqual({ trigger: 'Version 1 · edited', detail: 'Changed since version 1 — not saved yet', edited: true })
+  })
+
+  it('says "Unsaved changes" when there is no version to name', () => {
+    expect(workingCopyLabel({ kind: 'edited', basedOn: null }, versions)).toEqual({ trigger: 'Unsaved changes', detail: 'Not saved as a version yet', edited: true })
   })
 })

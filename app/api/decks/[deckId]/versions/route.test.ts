@@ -18,7 +18,7 @@ const post = (body?: unknown) => new NextRequest(url, { method: 'POST', body: bo
 const get = () => new NextRequest(url);
 
 const COUNTS = { hero: 1, equipment: 5, maindeck: 60, inventory: 14, benched: 0, tokens: 0 };
-const VERSION = { versionNumber: 2, label: 'Before the Calling', createdAt: '2026-11-26T12:00:00.000Z', counts: COUNTS };
+const VERSION = { versionNumber: 2, label: 'Before the Calling', createdAt: '2026-11-26T12:00:00.000Z', counts: COUNTS, fingerprint: 'abc' };
 
 beforeEach(() => {
   vi.clearAllMocks();

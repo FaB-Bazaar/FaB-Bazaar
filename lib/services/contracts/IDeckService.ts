@@ -90,6 +90,8 @@ export interface DeckDTO {
   availableOnTalishar?: boolean;
   /** The saved version the Talishar export serves for this deck; null = the deck as it is now. */
   talisharVersion?: number | null;
+  /** The saved version the deck's cards were started from or last saved as; null = none. Editors' "Version N — edited" label. */
+  workingFromVersion?: number | null;
   featured?: boolean;
   isSystemDeck?: boolean;
 
@@ -836,6 +838,20 @@ export interface IDeckService {
     userId: string,
     input?: { label?: unknown }
   ): AsyncResult<{ version: DeckVersionSummary; created: boolean }>;
+
+  /**
+   * Start editing from saved version N: the version's cards, format and hero
+   * replace the deck's own (notes kept where a card stays in its zone), and the
+   * deck is marked as worked from N. When the deck's list matches NO saved
+   * version it is saved as a new version first (`savedFirst`), so nothing is
+   * lost. Printings that no longer exist are left out (`missing`, by name).
+   * One transaction. Owner or co-owner.
+   */
+  editFromVersion(
+    publicId: string,
+    userId: string,
+    versionNumber: number
+  ): AsyncResult<{ versionNumber: number; savedFirst: DeckVersionSummary | null; missing: string[] }>;
 
   /** The deck's saved versions, newest first, without their cards — owner or co-owner only. */
   listDeckVersions(publicId: string, userId: string): AsyncResult<DeckVersionSummary[]>;

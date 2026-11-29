@@ -3,7 +3,7 @@
  * Versions view).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getDeckVersion, getDeckVersionDeck, listDeckVersions, saveDeckVersion, setTalisharVersion } from './decks-client';
+import { editFromDeckVersion, getDeckVersion, getDeckVersionDeck, listDeckVersions, saveDeckVersion, setTalisharVersion } from './decks-client';
 
 const fetchMock = vi.fn();
 const ok = (body: unknown, status = 200) => ({ ok: true, status, statusText: 'OK', json: async () => body }) as unknown as Response;
@@ -28,6 +28,16 @@ describe('decksClient deck versions', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ label: 'Before the Calling' });
     expect(res).toEqual({ success: true, data: { version: VERSION, created: true } });
+  });
+
+  it('editFromDeckVersion POSTs to /api/decks/<id>/versions/<number>/edit', async () => {
+    const data = { versionNumber: 2, savedFirst: VERSION, missing: [] };
+    fetchMock.mockResolvedValue(ok({ success: true, data }));
+    const res = await editFromDeckVersion('deck-1', 2);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/decks/deck-1/versions/2/edit');
+    expect(init.method).toBe('POST');
+    expect(res).toEqual({ success: true, data });
   });
 
   it('getDeckVersion GETs /api/decks/<id>/versions/<number>', async () => {

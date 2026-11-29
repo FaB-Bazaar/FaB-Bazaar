@@ -47,13 +47,14 @@ import RatioCompare from "./_components/RatioCompare";
 import PricesView from "./_components/PricesView";
 import VersionsView from "./_components/VersionsView";
 import VersionPicker from "./_components/VersionPicker";
+import SaveVersionDialog from "./_components/SaveVersionDialog";
 import TalisharVersionPicker from "./_components/TalisharVersionPicker";
 import DeckHeader from "./_components/DeckHeader";
 import { sanitizeRatios, type DeckRatio } from "@/lib/deck/ratios";
-import { mainModeHref, resolveMainMode, resolveOpenVersion, saveVersionHref, versionHref, type MainMode } from "@/lib/deck/deck-page-url";
+import { mainModeHref, resolveMainMode, resolveOpenVersion, versionHref, type MainMode } from "@/lib/deck/deck-page-url";
 import { useDeckVersions } from "@/hooks/deck/useDeckVersions";
 import { useVersionDeck } from "@/hooks/deck/useVersionDeck";
-import { applyVersionToDeck } from "@/lib/deck/deck-versions";
+import { applyVersionToDeck, deckToVersionCards, versionFingerprint, workingCopyLabel, workingCopyState } from "@/lib/deck/deck-versions";
 import { buildDeckExportText } from "@/lib/deck/deck-export-text";
 import type { BrewFacets } from "@/lib/deck/brew";
 
@@ -164,8 +165,54 @@ function DeckV2Page() {
     });
     await handlers.refreshDeck();
   };
-  const goSaveVersion = () => {
-    window.history.pushState(null, "", saveVersionHref(window.location.pathname, window.location.search));
+  // Where the deck's own list stands against its saved versions: the same as
+  // one ("Version 2"), changed since one ("Version 2 · edited"), or neither.
+  // Read from the optimistic deck so an edit flips it at once.
+  const editingDeck = mutations.deck ?? liveDeck;
+  const liveFingerprint = useMemo(() => (editingDeck ? versionFingerprint(deckToVersionCards(editingDeck)) : ""), [editingDeck]);
+  const workingState = workingCopyState(versionList.versions ?? [], liveDeck?.workingFromVersion ?? null, liveFingerprint);
+  const working = workingCopyLabel(workingState, versionList.versions ?? []);
+  const nextVersionNumber = Math.max(0, ...(versionList.versions ?? []).map(v => v.versionNumber)) + 1;
+  const [saveVersionOpen, setSaveVersionOpen] = useState(false);
+  const goSaveVersion = () => setSaveVersionOpen(true);
+  const saveVersion = async (label: string | undefined): Promise<string | null> => {
+    const res = await decksClient.saveDeckVersion(deckId, label);
+    if (!res.success) return res.error || "Could not save a version.";
+    const { version, created } = res.data;
+    toast({
+      title: created ? `Saved as version ${version.versionNumber}` : `Already saved as version ${version.versionNumber}`,
+      description: created ? "Keep editing — the page tells you when there are changes to save." : "This list is the same as that version, so nothing new was saved.",
+    });
+    await Promise.all([versionList.reload(), handlers.refreshDeck()]);
+    return null;
+  };
+  // "Edit this version": its cards become the deck's (unsaved changes are
+  // saved as a version first, server side), then the page shows the deck.
+  const [startingEdit, setStartingEdit] = useState(false);
+  const editFromVersion = async (versionNumber: number) => {
+    if (workingState.kind === "saved" && workingState.versionNumber === versionNumber) {
+      setViewedVersion(null);
+      return;
+    }
+    setStartingEdit(true);
+    const res = await decksClient.editFromDeckVersion(deckId, versionNumber);
+    if (!res.success) {
+      setStartingEdit(false);
+      toast({ title: `Couldn't open version ${versionNumber} for editing`, description: res.error, variant: "destructive" });
+      return;
+    }
+    await Promise.all([versionList.reload(), handlers.refreshDeck()]);
+    setStartingEdit(false);
+    setViewedVersion(null);
+    const { savedFirst, missing } = res.data;
+    toast({
+      title: `Now editing from version ${versionNumber}`,
+      description: [
+        savedFirst ? `Your unsaved changes were kept as version ${savedFirst.versionNumber}.` : null,
+        missing.length > 0 ? `Left out (no longer in the card database): ${missing.join(", ")}.` : null,
+        "Change cards, then Save as a new version.",
+      ].filter(Boolean).join(" "),
+    });
   };
   // The side panels (Find, Stats) describe the deck views only; the pick is
   // kept while another main view shows, so coming back restores it.
@@ -606,10 +653,21 @@ function DeckV2Page() {
                 <VersionPicker
                   versions={versionList.versions}
                   openVersion={viewedVersion}
+                  working={working}
                   onCurrent={() => setViewedVersion(null)}
                   onOpen={setViewedVersion}
                   onSave={goSaveVersion}
                 />
+                {/* Changes no version holds yet: saving them is one click away. */}
+                {!viewingVersion && working.edited && (
+                  <button
+                    type="button"
+                    onClick={goSaveVersion}
+                    className="inline-flex shrink-0 items-center rounded-sm bg-blue-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    Save as version {nextVersionNumber}
+                  </button>
+                )}
                 {/* Which list Talishar imports — its own setting, apart from what is viewed. */}
                 <TalisharVersionPicker
                   versions={versionList.versions}
@@ -664,16 +722,35 @@ function DeckV2Page() {
                 <strong>Version {viewedVersion}</strong>
                 {viewedVersionInfo?.label ? ` — ${viewedVersionInfo.label}` : ""}
                 {viewedVersionInfo ? ` · saved ${new Date(viewedVersionInfo.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}` : ""}
-                . You&apos;re looking at a saved version, so the cards can&apos;t be changed here.
+                . Saved versions don&apos;t change. To try changes, edit from it and save the result as a new version.
               </p>
-              <button
-                type="button"
-                onClick={() => setViewedVersion(null)}
-                className="shrink-0 rounded-sm border border-blue-700 bg-white px-3 py-1 font-medium text-blue-900 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:border-blue-300 dark:bg-blue-900 dark:text-blue-50 dark:hover:bg-blue-800"
-              >
-                Back to current deck
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setViewedVersion(null)}
+                  className="rounded-sm border border-blue-700 bg-white px-3 py-1 font-medium text-blue-900 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:border-blue-300 dark:bg-blue-900 dark:text-blue-50 dark:hover:bg-blue-800"
+                >
+                  Back to my deck
+                </button>
+                <button
+                  type="button"
+                  onClick={() => editFromVersion(viewedVersion!)}
+                  disabled={startingEdit}
+                  className="rounded-sm bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
+                >
+                  {startingEdit ? "Opening…" : "Edit this version"}
+                </button>
+              </div>
             </div>
+          )}
+          {isEditor && (
+            <SaveVersionDialog
+              open={saveVersionOpen}
+              onOpenChange={setSaveVersionOpen}
+              nextNumber={nextVersionNumber}
+              basedOn={workingState.kind === "edited" ? workingState.basedOn : null}
+              onSave={saveVersion}
+            />
           )}
           {mainMode === "import" ? (
             <section aria-label="Import list">

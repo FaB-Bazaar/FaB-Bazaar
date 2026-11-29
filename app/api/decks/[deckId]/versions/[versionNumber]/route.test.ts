@@ -16,7 +16,7 @@ const call = (versionNumber: string) =>
 
 const VERSION = {
   versionNumber: 2, label: null, createdAt: '2026-11-26T12:00:00.000Z',
-  counts: { hero: 0, equipment: 0, maindeck: 3, inventory: 0, benched: 0, tokens: 0 },
+  counts: { hero: 0, equipment: 0, maindeck: 3, inventory: 0, benched: 0, tokens: 0 }, fingerprint: 'abc',
   snapshot: { name: 'Deck', format: 'Blitz', heroName: null, cards: [{ printingId: 'p', cardUniqueId: 'c', name: 'Sink Below', pitch: 1, quantity: 3, category: 'maindeck' as const }] },
 };
 

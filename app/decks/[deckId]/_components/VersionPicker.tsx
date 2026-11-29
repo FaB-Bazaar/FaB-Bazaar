@@ -15,18 +15,20 @@ import { cn } from "@/lib/utils";
 
 const savedOn = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
-export default function VersionPicker({ versions, openVersion, onCurrent, onOpen, onSave }: {
+export default function VersionPicker({ versions, openVersion, working, onCurrent, onOpen, onSave }: {
   /** null while the list loads. */
   versions: DeckVersionSummary[] | null;
   /** The version the page is showing; null = the deck itself. */
   openVersion: number | null;
+  /** How to name the deck's own, editable list (`workingCopyLabel`). */
+  working: { trigger: string; detail: string };
   onCurrent: () => void;
   onOpen: (versionNumber: number) => void;
   onSave: () => void;
 }) {
   const open = openVersion != null ? versions?.find(v => v.versionNumber === openVersion) : undefined;
   const current = openVersion == null;
-  const triggerText = current ? "Current deck" : `Version ${openVersion}${open?.label ? ` — ${open.label}` : ""}`;
+  const triggerText = current ? working.trigger : `Version ${openVersion}${open?.label ? ` — ${open.label}` : ""}`;
 
   return (
     <DropdownMenu>
@@ -56,14 +58,14 @@ export default function VersionPicker({ versions, openVersion, onCurrent, onOpen
         >
           <DropdownMenuRadioItem value="current" className="items-start">
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium">Current deck</span>
-              <span className="text-xs text-gray-600 dark:text-gray-400">The deck as it is now</span>
+              <span className="font-medium">Your deck (editable)</span>
+              <span className="text-xs text-gray-600 dark:text-gray-400">{working.detail}</span>
             </span>
           </DropdownMenuRadioItem>
           {versions && versions.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="py-1 text-xs font-semibold text-gray-700 dark:text-gray-300">Saved versions</DropdownMenuLabel>
+              <DropdownMenuLabel className="py-1 text-xs font-semibold text-gray-700 dark:text-gray-300">Saved versions (open one to view or edit from it)</DropdownMenuLabel>
             </>
           )}
           {(versions ?? []).map(v => (

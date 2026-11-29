@@ -801,6 +801,9 @@ export const decks = pgTable('decks', {
   // The saved version (deck_versions.version_number) the Talishar export serves;
   // NULL = the live deck (migration 0134).
   talisharVersion: integer('talishar_version'),
+  // The saved version the editable list was started from or last saved as;
+  // NULL = none (migration 0138). Only drives the page's "Version N — edited" label.
+  workingFromVersion: integer('working_from_version'),
 
   // Featured flag for "Decks to Beat" section (curators/superadmins can toggle)
   featured: boolean('featured').notNull().default(false),
