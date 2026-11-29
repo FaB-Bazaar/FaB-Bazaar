@@ -1078,6 +1078,8 @@ export const deckVersions = pgTable('deck_versions', {
   snapshot: jsonb('snapshot').notNull(),
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  // Last "Update version N" (migration 0139); NULL = as first saved.
+  updatedAt: timestamp('updated_at'),
 }, (table) => ({
   uniqueDeckNumber: uniqueIndex('unique_deck_versions_deck_number').on(table.deckId, table.versionNumber),
 }));

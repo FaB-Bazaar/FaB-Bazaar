@@ -42,7 +42,7 @@ export default function SaveVersionDialog({ open, onOpenChange, nextNumber, base
             <DialogTitle>Save as version {nextNumber}</DialogTitle>
             <DialogDescription>
               {basedOn != null
-                ? `Keeps this list as version ${nextNumber}. Version ${basedOn} stays as it was, and its results stay with this deck.`
+                ? `Keeps this list as a new version ${nextNumber}. Version ${basedOn} stays as it was — to change version ${basedOn} itself, use Update version ${basedOn} instead.`
                 : `Keeps this list as version ${nextNumber}. You can come back to it any time from the version menu.`}
             </DialogDescription>
           </DialogHeader>

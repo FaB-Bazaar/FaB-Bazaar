@@ -853,6 +853,13 @@ export interface IDeckService {
     versionNumber: number
   ): AsyncResult<{ versionNumber: number; savedFirst: DeckVersionSummary | null; missing: string[] }>;
 
+  /**
+   * Overwrite saved version N with the deck's current cards, format and hero
+   * (number and note kept; `updatedAt` set). Whatever plays that version —
+   * Talishar, connected apps — gets the new list. Owner or co-owner.
+   */
+  updateDeckVersion(publicId: string, userId: string, versionNumber: number): AsyncResult<DeckVersionSummary>;
+
   /** The deck's saved versions, newest first, without their cards — owner or co-owner only. */
   listDeckVersions(publicId: string, userId: string): AsyncResult<DeckVersionSummary[]>;
 

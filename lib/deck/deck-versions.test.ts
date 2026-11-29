@@ -193,7 +193,7 @@ describe('versionFingerprint', () => {
 
 describe('workingCopyState', () => {
   const summary = (versionNumber: number, fingerprint: string): DeckVersionSummary => ({
-    versionNumber, label: null, createdAt: '2026-11-01T00:00:00.000Z', fingerprint,
+    versionNumber, label: null, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: null, fingerprint,
     counts: { hero: 0, equipment: 0, maindeck: 0, inventory: 0, benched: 0, tokens: 0 },
   })
 
@@ -221,7 +221,7 @@ describe('workingCopyState', () => {
 
 describe('workingCopyLabel', () => {
   const v = (versionNumber: number, label: string | null = null): DeckVersionSummary => ({
-    versionNumber, label, createdAt: '2026-11-01T00:00:00.000Z', fingerprint: String(versionNumber),
+    versionNumber, label, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: null, fingerprint: String(versionNumber),
     counts: { hero: 0, equipment: 0, maindeck: 0, inventory: 0, benched: 0, tokens: 0 },
   })
   const versions = [v(2, 'no ab'), v(1)]

@@ -884,12 +884,13 @@ export class PostgresDeckService implements IDeckService {
     return deck ?? null;
   }
 
-  private toVersionSummary(row: { versionNumber: number; label: string | null; createdAt: Date; snapshot: unknown }): DeckVersionSummary {
+  private toVersionSummary(row: { versionNumber: number; label: string | null; createdAt: Date; updatedAt?: Date | null; snapshot: unknown }): DeckVersionSummary {
     const snapshot = row.snapshot as DeckVersionSnapshot;
     return {
       versionNumber: row.versionNumber,
       label: row.label,
       createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
       counts: versionCounts(snapshot?.cards ?? []),
       fingerprint: versionFingerprint(snapshot?.cards ?? []),
     };
@@ -933,7 +934,7 @@ export class PostgresDeckService implements IDeckService {
       const snapshot: DeckVersionSnapshot = { name: deck.name, format: deck.format, heroName: deck.heroName, cards: versionCards };
       const columns = {
         versionNumber: deckVersions.versionNumber, label: deckVersions.label,
-        createdAt: deckVersions.createdAt, snapshot: deckVersions.snapshot, contentHash: deckVersions.contentHash,
+        createdAt: deckVersions.createdAt, updatedAt: deckVersions.updatedAt, snapshot: deckVersions.snapshot, contentHash: deckVersions.contentHash,
       };
 
       // Two saves at once would both pick the same next number; the unique
@@ -1023,7 +1024,7 @@ export class PostgresDeckService implements IDeckService {
               createdBy: userId,
             }).returning({
               versionNumber: deckVersions.versionNumber, label: deckVersions.label,
-              createdAt: deckVersions.createdAt, snapshot: deckVersions.snapshot,
+              createdAt: deckVersions.createdAt, updatedAt: deckVersions.updatedAt, snapshot: deckVersions.snapshot,
             });
             savedFirst = this.toVersionSummary(inserted);
           }
@@ -1069,12 +1070,45 @@ export class PostgresDeckService implements IDeckService {
     }
   }
 
+  async updateDeckVersion(publicId: string, userId: string, versionNumber: number): AsyncResult<DeckVersionSummary> {
+    try {
+      return await db.transaction(async tx => {
+        const [deck] = await tx
+          .select({ id: decks.id, name: decks.name, format: decks.format, heroName: decks.heroName })
+          .from(decks)
+          .where(and(eq(decks.publicId, publicId), or(eq(decks.userId, userId), sql`${userId} = ANY(${decks.coOwners})`)))
+          .limit(1)
+          .for('update');
+        if (!deck) return { success: false as const, error: DECK_VERSION_NOT_EDITABLE };
+
+        const versionCards = await this.liveVersionCards(tx, deck.id);
+        if (versionCards.length === 0) return { success: false as const, error: DECK_VERSION_EMPTY };
+
+        const snapshot: DeckVersionSnapshot = { name: deck.name, format: deck.format, heroName: deck.heroName, cards: versionCards };
+        const [updated] = await tx.update(deckVersions)
+          .set({ snapshot, contentHash: PostgresDeckService.versionHash(versionCards), updatedAt: new Date() })
+          .where(and(eq(deckVersions.deckId, deck.id), eq(deckVersions.versionNumber, versionNumber)))
+          .returning({
+            versionNumber: deckVersions.versionNumber, label: deckVersions.label,
+            createdAt: deckVersions.createdAt, updatedAt: deckVersions.updatedAt, snapshot: deckVersions.snapshot,
+          });
+        if (!updated) return { success: false as const, error: DECK_VERSION_NOT_FOUND };
+
+        await tx.update(decks).set({ workingFromVersion: versionNumber }).where(eq(decks.id, deck.id));
+        return { success: true as const, data: this.toVersionSummary(updated) };
+      });
+    } catch (error) {
+      console.error('[deck versions] failed to update the version:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to update the version' };
+    }
+  }
+
   async listDeckVersions(publicId: string, userId: string): AsyncResult<DeckVersionSummary[]> {
     try {
       const deck = await this.editableDeckForVersions(publicId, userId);
       if (!deck) return { success: false, error: DECK_VERSION_NOT_EDITABLE };
       const rows = await db
-        .select({ versionNumber: deckVersions.versionNumber, label: deckVersions.label, createdAt: deckVersions.createdAt, snapshot: deckVersions.snapshot })
+        .select({ versionNumber: deckVersions.versionNumber, label: deckVersions.label, createdAt: deckVersions.createdAt, updatedAt: deckVersions.updatedAt, snapshot: deckVersions.snapshot })
         .from(deckVersions)
         .where(eq(deckVersions.deckId, deck.id))
         .orderBy(desc(deckVersions.versionNumber));
@@ -1090,7 +1124,7 @@ export class PostgresDeckService implements IDeckService {
       const deck = await this.editableDeckForVersions(publicId, userId);
       if (!deck) return { success: false, error: DECK_VERSION_NOT_EDITABLE };
       const [row] = await db
-        .select({ versionNumber: deckVersions.versionNumber, label: deckVersions.label, createdAt: deckVersions.createdAt, snapshot: deckVersions.snapshot })
+        .select({ versionNumber: deckVersions.versionNumber, label: deckVersions.label, createdAt: deckVersions.createdAt, updatedAt: deckVersions.updatedAt, snapshot: deckVersions.snapshot })
         .from(deckVersions)
         .where(and(eq(deckVersions.deckId, deck.id), eq(deckVersions.versionNumber, versionNumber)))
         .limit(1);

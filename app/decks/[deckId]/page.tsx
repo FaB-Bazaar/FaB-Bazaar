@@ -186,6 +186,26 @@ function DeckV2Page() {
     await Promise.all([versionList.reload(), handlers.refreshDeck()]);
     return null;
   };
+  // "Update version N": overwrite the version being edited with these cards —
+  // whatever plays it (Talishar) gets the new list, no new number.
+  const [updatingVersion, setUpdatingVersion] = useState(false);
+  const updateVersion = async (versionNumber: number) => {
+    setUpdatingVersion(true);
+    const res = await decksClient.updateDeckVersion(deckId, versionNumber);
+    if (!res.success) {
+      setUpdatingVersion(false);
+      toast({ title: `Couldn't update version ${versionNumber}`, description: res.error, variant: "destructive" });
+      return;
+    }
+    await Promise.all([versionList.reload(), handlers.refreshDeck()]);
+    setUpdatingVersion(false);
+    toast({
+      title: `Version ${versionNumber} updated`,
+      description: liveDeck?.talisharVersion === versionNumber
+        ? "Talishar plays this version, so it now gets this list."
+        : "It now holds the cards you see.",
+    });
+  };
   // "Edit this version": its cards become the deck's (unsaved changes are
   // saved as a version first, server side), then the page shows the deck.
   const [startingEdit, setStartingEdit] = useState(false);
@@ -658,14 +678,27 @@ function DeckV2Page() {
                   onOpen={setViewedVersion}
                   onSave={goSaveVersion}
                 />
-                {/* Changes no version holds yet: saving them is one click away. */}
+                {/* Changes no version holds yet: update the version they were made
+                    on (Talishar follows it), or keep them as a new version. */}
+                {!viewingVersion && working.edited && workingState.kind === "edited" && workingState.basedOn != null && (
+                  <button
+                    type="button"
+                    onClick={() => updateVersion(workingState.basedOn!)}
+                    disabled={updatingVersion}
+                    className="inline-flex shrink-0 items-center rounded-sm bg-blue-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
+                  >
+                    {updatingVersion ? "Updating…" : `Update version ${workingState.basedOn}`}
+                  </button>
+                )}
                 {!viewingVersion && working.edited && (
                   <button
                     type="button"
                     onClick={goSaveVersion}
-                    className="inline-flex shrink-0 items-center rounded-sm bg-blue-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    className={workingState.kind === "edited" && workingState.basedOn != null
+                      ? "inline-flex shrink-0 items-center rounded-sm border border-gray-400 bg-gray-100 px-2.5 py-1 text-sm text-gray-900 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
+                      : "inline-flex shrink-0 items-center rounded-sm bg-blue-600 px-2.5 py-1 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"}
                   >
-                    Save as version {nextVersionNumber}
+                    {workingState.kind === "edited" && workingState.basedOn != null ? "Save as new version" : `Save as version ${nextVersionNumber}`}
                   </button>
                 )}
                 {/* Which list Talishar imports — its own setting, apart from what is viewed. */}
@@ -721,8 +754,8 @@ function DeckV2Page() {
               <p>
                 <strong>Version {viewedVersion}</strong>
                 {viewedVersionInfo?.label ? ` — ${viewedVersionInfo.label}` : ""}
-                {viewedVersionInfo ? ` · saved ${new Date(viewedVersionInfo.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}` : ""}
-                . Saved versions don&apos;t change. To try changes, edit from it and save the result as a new version.
+                {viewedVersionInfo ? ` · ${viewedVersionInfo.updatedAt ? "updated" : "saved"} ${new Date(viewedVersionInfo.updatedAt ?? viewedVersionInfo.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}` : ""}
+                . To change it, edit this version, then update it or save the result as a new version.
               </p>
               <div className="flex shrink-0 items-center gap-2">
                 <button

@@ -12,7 +12,7 @@ import { nanoid } from 'nanoid';
 import { db } from '@/lib/postgres/db';
 import { users, decks, deckCards, deckVersions, printings, cards } from '@/lib/postgres/schema';
 import { PostgresDeckService } from './PostgresDeckService';
-import { DECK_VERSION_NOT_EDITABLE, DECK_VERSION_NOT_FOUND, versionFingerprint } from '@/lib/deck/deck-versions';
+import { DECK_VERSION_EMPTY, DECK_VERSION_NOT_EDITABLE, DECK_VERSION_NOT_FOUND, versionFingerprint } from '@/lib/deck/deck-versions';
 
 const service = new PostgresDeckService();
 
@@ -344,5 +344,65 @@ describe('editFromVersion', () => {
     const r = await service.editFromVersion(publicId, ownerId, 9);
     expect(r).toEqual({ success: false, error: DECK_VERSION_NOT_FOUND });
     expect(await zones()).toEqual(before);
+  });
+});
+
+describe('updateDeckVersion', () => {
+  it('overwrites the version with the deck\'s cards, format and hero, keeping its number and note', async () => {
+    await service.saveDeckVersion(publicId, ownerId, { label: 'main' });
+    await setQuantity(fixtures[0].printingId, 1);
+    await db.update(decks).set({ format: 'Blitz', heroName: 'Other Hero' }).where(eq(decks.id, deckId));
+
+    const r = await service.updateDeckVersion(publicId, ownerId, 1);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data).toMatchObject({ versionNumber: 1, label: 'main' });
+    expect(r.data.counts.maindeck).toBe(1);
+    expect(typeof r.data.updatedAt).toBe('string');
+
+    const v1 = await service.getDeckVersion(publicId, ownerId, 1);
+    expect(v1.success && v1.data!.snapshot).toMatchObject({ format: 'Blitz', heroName: 'Other Hero' });
+    expect(v1.success && v1.data!.snapshot.cards.find(c => c.printingId === fixtures[0].printingId)?.quantity).toBe(1);
+    const list = await service.listDeckVersions(publicId, ownerId);
+    expect(list.success && list.data.map(v => v.versionNumber)).toEqual([1]);
+  });
+
+  it('is what Talishar gets when Talishar plays that version', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await service.setTalisharVersion(publicId, ownerId, 1);
+    await setQuantity(fixtures[0].printingId, 1);
+    await service.updateDeckVersion(publicId, ownerId, 1);
+    const played = await service.findTalisharDeck(publicId);
+    const row = played.success ? played.data!.maindeck.find(c => c.printingId === fixtures[0].printingId) : null;
+    expect(row?.quantity).toBe(1);
+  });
+
+  it('makes a later save of the same list answer with that version', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 1);
+    await service.updateDeckVersion(publicId, ownerId, 1);
+    const again = await service.saveDeckVersion(publicId, ownerId, {});
+    expect(again.success && again.data).toMatchObject({ created: false, version: { versionNumber: 1 } });
+  });
+
+  it('marks the deck as worked from that version', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 2);
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 1);
+    await service.updateDeckVersion(publicId, ownerId, 1);
+    const deck = await service.findById(deckId, ownerId);
+    expect(deck.success && deck.data?.workingFromVersion).toBe(1);
+  });
+
+  it('refuses anyone else, a missing version and an empty deck, changing nothing', async () => {
+    await service.saveDeckVersion(publicId, ownerId, {});
+    await setQuantity(fixtures[0].printingId, 1);
+    expect(await service.updateDeckVersion(publicId, strangerId, 1)).toEqual({ success: false, error: DECK_VERSION_NOT_EDITABLE });
+    expect(await service.updateDeckVersion(publicId, ownerId, 4)).toEqual({ success: false, error: DECK_VERSION_NOT_FOUND });
+    await db.delete(deckCards).where(eq(deckCards.deckId, deckId));
+    expect(await service.updateDeckVersion(publicId, ownerId, 1)).toEqual({ success: false, error: DECK_VERSION_EMPTY });
+    const v1 = await service.getDeckVersion(publicId, ownerId, 1);
+    expect(v1.success && v1.data!.snapshot.cards.find(c => c.printingId === fixtures[0].printingId)?.quantity).toBe(3);
   });
 });

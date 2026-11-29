@@ -40,6 +40,8 @@ export interface DeckVersionSummary {
   versionNumber: number
   label: string | null
   createdAt: string
+  /** When the version was last overwritten with "Update version N"; null = as first saved. */
+  updatedAt: string | null
   counts: Record<VersionZone, number>
   /** `versionFingerprint` of the version's cards — lets the page tell which saved version the live deck matches. */
   fingerprint: string

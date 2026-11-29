@@ -76,7 +76,7 @@ export default function VersionPicker({ versions, openVersion, working, onCurren
                   {v.label && <span className="truncate">{v.label}</span>}
                 </span>
                 <span className="text-xs tabular-nums text-gray-600 dark:text-gray-400">
-                  {savedOn(v.createdAt)} · {v.counts.maindeck} deck · {v.counts.inventory} inventory
+                  {v.updatedAt ? `updated ${savedOn(v.updatedAt)}` : savedOn(v.createdAt)} · {v.counts.maindeck} deck · {v.counts.inventory} inventory
                 </span>
               </span>
             </DropdownMenuRadioItem>

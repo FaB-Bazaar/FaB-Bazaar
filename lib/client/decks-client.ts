@@ -450,6 +450,19 @@ export async function editFromDeckVersion(
   }
 }
 
+/** Overwrite saved version N with the deck's current cards (whatever plays N gets the new list). */
+export async function updateDeckVersion(
+  publicId: string,
+  versionNumber: number
+): Promise<ApiResponse<{ version: DeckVersionSummary }>> {
+  try {
+    const response = await fetch(`/api/decks/${publicId}/versions/${versionNumber}`, { method: 'PUT' });
+    return await handleResponse<{ version: DeckVersionSummary }>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
 export async function saveDeckVersion(
   publicId: string,
   label?: string

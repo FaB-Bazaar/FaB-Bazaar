@@ -3,7 +3,7 @@
  * Versions view).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { editFromDeckVersion, getDeckVersion, getDeckVersionDeck, listDeckVersions, saveDeckVersion, setTalisharVersion } from './decks-client';
+import { editFromDeckVersion, updateDeckVersion, getDeckVersion, getDeckVersionDeck, listDeckVersions, saveDeckVersion, setTalisharVersion } from './decks-client';
 
 const fetchMock = vi.fn();
 const ok = (body: unknown, status = 200) => ({ ok: true, status, statusText: 'OK', json: async () => body }) as unknown as Response;
@@ -38,6 +38,15 @@ describe('decksClient deck versions', () => {
     expect(url).toBe('/api/decks/deck-1/versions/2/edit');
     expect(init.method).toBe('POST');
     expect(res).toEqual({ success: true, data });
+  });
+
+  it('updateDeckVersion PUTs to /api/decks/<id>/versions/<number>', async () => {
+    fetchMock.mockResolvedValue(ok({ success: true, data: { version: VERSION } }));
+    const res = await updateDeckVersion('deck-1', 1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/decks/deck-1/versions/1');
+    expect(init.method).toBe('PUT');
+    expect(res).toEqual({ success: true, data: { version: VERSION } });
   });
 
   it('getDeckVersion GETs /api/decks/<id>/versions/<number>', async () => {
