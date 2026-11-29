@@ -960,10 +960,10 @@ function DeckV2Page() {
   );
 }
 
-// Header size: the deck proper, with the inventory called out separately.
+// Header size: equipment & weapons, library and inventory, as the sections count them.
 function deckSizeLabel(deck: NonNullable<ReturnType<typeof useDeckEditor>["state"]["deck"]>): string {
   const z = computeDeckSectionCounts(deck);
-  return formatDeckSizeLabel(z.weapon + z.equipment + z.maindeck, z.inventory);
+  return formatDeckSizeLabel({ equipment: z.weapon + z.equipment, library: z.maindeck, inventory: z.inventory });
 }
 
 const PANEL_H2 = "text-base font-semibold text-gray-900 dark:text-gray-100";

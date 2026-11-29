@@ -1,5 +1,12 @@
-// Deck header size: the deck proper, the inventory called out separately, and
-// the sum so nobody has to add them up by hand.
-export function deckSizeLabel(main: number, inventory: number): string {
-  return inventory ? `${main} cards + ${inventory} inventory (${main + inventory} total)` : `${main} cards`;
+// Deck header size, broken down the way the deck's sections are (Equipment &
+// weapons · Library · Inventory), with the total so nobody adds it up by hand.
+export function deckSizeLabel(zones: { equipment: number; library: number; inventory: number }): string {
+  const parts = [
+    zones.equipment ? `${zones.equipment} equipment & weapons` : null,
+    zones.library ? `${zones.library} library` : null,
+    zones.inventory ? `${zones.inventory} inventory` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return '0 cards';
+  if (parts.length === 1) return parts[0]!;
+  return `${parts.join(' + ')} (${zones.equipment + zones.library + zones.inventory} total)`;
 }
