@@ -38,7 +38,16 @@ ALLOWED_OVERRIDE_FIELDS = (
     'tcgplayer_product_id',
     'tcgplayer_url',
     'tcgplayer_subtype_name',
+    # The feed occasionally ships the wrong finish (SPW002/SPW004 came as S;
+    # CardVault + TCGplayer only have them as Rainbow Foil). Correcting it
+    # here, before pricing, also lets the right TCGplayer subtype price it.
+    'foiling',
 )
+
+# Accepted values per field; a field missing here takes any value.
+OVERRIDE_FIELD_VALUES = {
+    'foiling': {'S', 'R', 'C', 'G'},
+}
 
 _PRODUCT_URL_RE = re.compile(r'/product/(\d+)')
 
@@ -285,9 +294,17 @@ def apply_feed_overrides(cards, overrides):
         if art_variations is not None:
             art_key = sorted(str(v).upper() for v in art_variations)
         requested = override.get('set_fields') or {}
-        fields = {k: v for k, v in requested.items() if k in ALLOWED_OVERRIDE_FIELDS}
+        def _value_ok(key, value):
+            allowed = OVERRIDE_FIELD_VALUES.get(key)
+            return allowed is None or str(value).upper() in allowed
+
+        fields = {
+            k: (str(v).upper() if k in OVERRIDE_FIELD_VALUES else v)
+            for k, v in requested.items()
+            if k in ALLOWED_OVERRIDE_FIELDS and _value_ok(k, v)
+        }
         for key in requested:
-            if key not in ALLOWED_OVERRIDE_FIELDS and key not in stats['ignored_fields']:
+            if key not in fields and key not in stats['ignored_fields']:
                 stats['ignored_fields'].append(key)
 
         matched = False

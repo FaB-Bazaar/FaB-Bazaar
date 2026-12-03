@@ -36,7 +36,35 @@ describe('PostgresFeedOverridesService', () => {
       'tcgplayer_product_id',
       'tcgplayer_url',
       'tcgplayer_subtype_name',
+      'foiling',
     ]);
+  });
+
+  it('accepts a foiling correction (feed shipped SPW002/SPW004 as S, they are RF)', async () => {
+    const result = await service.create({
+      collectorNumber: collector(),
+      foiling: 'S',
+      setFields: { foiling: 'r' },
+      reason: 'feed lists the RF promo as non-foil',
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    track(result.data);
+    expect(result.data.setFields).toEqual({ foiling: 'R' });
+  });
+
+  it('rejects a foiling value that is not S/R/C/G', async () => {
+    const result = await service.create({
+      collectorNumber: collector(),
+      setFields: { foiling: 'X' },
+      reason: 'nope',
+    });
+    expect(result.success).toBe(false);
+    if (result.success) {
+      track(result.data);
+      return;
+    }
+    expect(result.error).toMatch(/foiling/);
   });
 
   it('creates an override and lists it', async () => {

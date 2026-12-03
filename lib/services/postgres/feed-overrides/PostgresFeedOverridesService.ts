@@ -16,7 +16,21 @@ export const ALLOWED_FEED_OVERRIDE_FIELDS = [
   'tcgplayer_product_id',
   'tcgplayer_url',
   'tcgplayer_subtype_name',
+  // fab-cube sometimes ships the wrong finish (SPW002/SPW004 came as S, are RF)
+  'foiling',
 ] as const;
+
+/** Accepted values per field (stored uppercase); a field missing here takes any value. */
+const FIELD_VALUES: Partial<Record<string, readonly string[]>> = {
+  foiling: ['S', 'R', 'C', 'G'],
+};
+
+/** Uppercases enumerated values so the pipeline sees the feed's own codes. */
+function normalizeSetFields(setFields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(setFields).map(([k, v]) => [k, FIELD_VALUES[k] ? String(v).trim().toUpperCase() : v])
+  );
+}
 
 export interface FeedOverride {
   id: string;
@@ -87,6 +101,11 @@ function validateSetFields(setFields: Record<string, unknown>): string | null {
   if (invalid.length > 0) {
     return `setFields keys not allowed: ${invalid.join(', ')} (allowed: ${ALLOWED_FEED_OVERRIDE_FIELDS.join(', ')})`;
   }
+  for (const [key, allowed] of Object.entries(FIELD_VALUES)) {
+    if (key in setFields && !allowed!.includes(String(setFields[key]).trim().toUpperCase())) {
+      return `setFields.${key} must be one of ${allowed!.join(', ')}`;
+    }
+  }
   return null;
 }
 
@@ -126,7 +145,7 @@ export class PostgresFeedOverridesService {
           foiling: input.foiling?.trim().toUpperCase() || null,
           artVariations: arts.value,
           language: input.language?.trim().toLowerCase() || 'en',
-          setFields: input.setFields,
+          setFields: normalizeSetFields(input.setFields),
           reason: input.reason.trim(),
           createdBy: input.createdBy ?? null,
         })
@@ -185,7 +204,7 @@ export class PostgresFeedOverridesService {
         const rows = await db
           .update(feedOverrides)
           .set({
-            setFields: input.setFields,
+            setFields: normalizeSetFields(input.setFields),
             reason: input.reason.trim(),
             active: true,
             updatedAt: new Date(),
@@ -210,7 +229,7 @@ export class PostgresFeedOverridesService {
       const rows = await db
         .update(feedOverrides)
         .set({
-          ...(patch.setFields !== undefined ? { setFields: patch.setFields } : {}),
+          ...(patch.setFields !== undefined ? { setFields: normalizeSetFields(patch.setFields) } : {}),
           ...(patch.reason !== undefined ? { reason: patch.reason.trim() } : {}),
           ...(patch.active !== undefined ? { active: patch.active } : {}),
           updatedAt: new Date(),

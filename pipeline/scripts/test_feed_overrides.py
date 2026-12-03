@@ -182,6 +182,31 @@ def _art_variant_cards():
     ]
 
 
+class FoilingOverrideTests(unittest.TestCase):
+    """The feed can ship the wrong finish: SPW002 Cutpurse Rapier / SPW004
+    Celebrant Broadsword came as S (non-foil) while CardVault and TCGplayer
+    only know them as Rainbow Foil — so they showed as non-foil and never
+    priced (no "Normal" subtype to read)."""
+
+    def test_foiling_override_corrects_the_finish(self):
+        cards = _cards_fixture()
+        stats = enhancer_mod.apply_feed_overrides(
+            cards, [_override(foiling="S", set_fields={"foiling": "R"})]
+        )
+        sea = cards[0]["printings"]
+        self.assertEqual(sea[0]["foiling"], "R")  # was S
+        self.assertEqual(stats["applied"], 1)
+        self.assertEqual(stats["ignored_fields"], [])
+
+    def test_unknown_foiling_value_is_ignored(self):
+        cards = _cards_fixture()
+        stats = enhancer_mod.apply_feed_overrides(
+            cards, [_override(foiling="S", set_fields={"foiling": "X"})]
+        )
+        self.assertEqual(cards[0]["printings"][0]["foiling"], "S")
+        self.assertIn("foiling", stats["ignored_fields"])
+
+
 class ArtVariationMatchingTests(unittest.TestCase):
     """art_variations discriminator (migration 0096): None = any (legacy),
     [] = only printings with no variant, ['AA'] = exact set match."""

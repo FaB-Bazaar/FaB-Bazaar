@@ -8,7 +8,9 @@ Runs in the `fabbazaar-pipeline` container. See root CLAUDE.md "Data Architectur
 - **feed_overrides patch the feed BEFORE pricing** — step 02 reads the
   `feed_overrides` Postgres table (migration 0095; managed at `/admin/feed-overrides`)
   at run start and patches matching feed printings (whitelisted `tcgplayer_*` fields
-  only) before the tcgcsv price lookup. This is THE mechanism for correcting bad
+  + `foiling`, S/R/C/G only — the feed shipped SPW002/SPW004 as S while CardVault
+  and TCGplayer only have RF; 005 keys on fab-cube's `unique_id`, so the printing
+  keeps its id) before the tcgcsv price lookup. This is THE mechanism for correcting bad
   upstream fab-cube data (e.g. a wrong product id): never hand-edit `printings` —
   005/006 clobber it nightly, and prices are computed from the FEED's product id in
   JSON-land, so a DB-only fix never reprices. Step 02 now takes `${DB_FLAG}`
