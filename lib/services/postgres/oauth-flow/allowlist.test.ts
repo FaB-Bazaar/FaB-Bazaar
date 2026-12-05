@@ -156,11 +156,11 @@ describe('refreshAccessToken', () => {
     const tokens = await service.exchangeAuthorizationCode({ code: code.data.code, clientId: app.client_id, clientSecret: app.client_secret, redirectUri });
     if (!tokens.success) throw new Error(tokens.error);
 
-    const refreshed = await service.refreshAccessToken(tokens.data.refresh_token!, app.client_id);
+    const refreshed = await service.refreshAccessToken(tokens.data.refresh_token!, app.client_id, app.client_secret);
     expect(refreshed.success).toBe(true);
 
     await service.removeAllowlistEntry((added as any).data.id);
-    const refused = await service.refreshAccessToken((refreshed as any).data.refresh_token, app.client_id);
+    const refused = await service.refreshAccessToken((refreshed as any).data.refresh_token, app.client_id, app.client_secret);
     expect(refused).toEqual({ success: false, error: 'This app is not approved to connect to FaB Bazaar' });
   });
 });

@@ -204,7 +204,9 @@ export function buildOpenApiSpec(baseUrl: string) {
       '/decks': {
         get: operation('decks:read', {
           operationId: 'listDecks',
-          summary: "List the user's decks",
+          summary: "List the user's decks sent to this app",
+          description:
+            'Only the decks the user sent to the app that owns the token (deck Settings → "Send to"), plus decks the app created with `importDeck`.',
           tags: ['Decks'],
           success: {
             status: '200',
@@ -220,7 +222,7 @@ export function buildOpenApiSpec(baseUrl: string) {
           tags: ['Decks'],
           parameters: [pathParam('deckId', 'Deck id from `listDecks`.')],
           success: { status: '200', description: 'The deck.', schema: envelope(ref('Deck')) },
-          errors: { '404': 'The user has no such deck.' },
+          errors: { '404': 'The user has no such deck, or did not send it to this app.' },
         }),
       },
       '/decks/{deckId}/cards': {
@@ -234,7 +236,7 @@ export function buildOpenApiSpec(baseUrl: string) {
           parameters: [pathParam('deckId', 'Deck id from `listDecks`.')],
           requestBody: { required: true, content: json(ref('DeckCardsRequest')) },
           success: { status: '200', description: 'What was added, per card.', schema: envelope(ref('DeckAddResult')) },
-          errors: { '400': 'The body is not valid.', '404': 'The user has no such deck.' },
+          errors: { '400': 'The body is not valid.', '404': 'The user has no such deck, or did not send it to this app.' },
         }),
       },
       '/decks/{deckId}/cards/remove': {
@@ -248,7 +250,7 @@ export function buildOpenApiSpec(baseUrl: string) {
           parameters: [pathParam('deckId', 'Deck id from `listDecks`.')],
           requestBody: { required: true, content: json(ref('DeckCardsRequest')) },
           success: { status: '200', description: 'What was removed, per card.', schema: envelope(ref('DeckRemoveResult')) },
-          errors: { '400': 'The body is not valid.', '404': 'The user has no such deck.' },
+          errors: { '400': 'The body is not valid.', '404': 'The user has no such deck, or did not send it to this app.' },
         }),
       },
       '/decks/import': {
@@ -257,7 +259,8 @@ export function buildOpenApiSpec(baseUrl: string) {
           summary: 'Create a deck from a decklist',
           description:
             'Takes a decklist in the FaBrary text export format (with its `Name:`, `Hero:` and `Format:` lines). ' +
-            'Cards that could not be matched are listed in `unresolved`; the deck is still created.',
+            'Cards that could not be matched are listed in `unresolved`; the deck is still created. ' +
+            'The new deck is sent to the app that created it, so the deck routes can open it.',
           tags: ['Decks'],
           requestBody: { required: true, content: json(ref('DeckImportRequest')) },
           success: { status: '201', description: 'The new deck.', schema: envelope(ref('DeckImportResult')) },

@@ -1,6 +1,7 @@
 // POST /api/partner/v1/decks/import — create a deck for the caller from a
 // decklist in the FaBrary text format. Same importer as the in-app paste
 // import (lib/deck/import-fabrary); this route only adds the partner contract.
+// The new deck is sent to the app that created it, so the app can open it.
 import { bannedCardsService, deckService, printingsService } from '@/lib/services';
 import { importFabraryDeck } from '@/lib/deck/import-fabrary';
 import { partnerError, partnerOk, partnerRoute } from '@/lib/partner-api/route';
@@ -36,6 +37,8 @@ export const POST = partnerRoute('decks:write', async ({ request, auth }) => {
   if (!result.success) return partnerError(400, 'invalid_decklist', result.error ?? 'Could not read the decklist.');
 
   const { publicId, deckName, format, hero, summary, unresolved } = result.data;
+  const share = await deckService.setDeckPartnerShare(publicId, auth.userId, auth.clientId!, true);
+  if (!share.success) console.error('[PartnerAPI] sending imported deck to the app failed:', share.error);
   return partnerOk(
     {
       deck: { id: publicId, name: deckName, format, hero: hero.name },

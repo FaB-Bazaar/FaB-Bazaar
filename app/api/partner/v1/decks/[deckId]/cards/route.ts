@@ -29,6 +29,12 @@ export const POST = partnerRoute<{ deckId: string }>('decks:write', async ({ req
     cards.push({ printingId, quantity, zone: entries[i].zone });
   }
 
+  const sent = await deckService.listDeckIdsSentToApp(auth.userId, auth.clientId!);
+  if (!sent.success) {
+    console.error('[PartnerAPI] decks sent to app failed:', sent.error);
+    return partnerError(500, 'internal_error', 'Could not load the deck.');
+  }
+  if (!sent.data.includes(params.deckId)) return partnerError(404, 'not_found', 'No such deck, or it is not sent to this app.');
   const deck = await deckService.findByPublicId(params.deckId, auth.userId);
   if (!deck.success || !deck.data) return partnerError(404, 'not_found', 'No such deck.');
 

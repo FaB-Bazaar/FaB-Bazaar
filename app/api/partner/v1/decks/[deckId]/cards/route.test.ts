@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/lib/services', () => ({ deckService: { findByPublicId: vi.fn(), addPrinting: vi.fn() } }));
+vi.mock('@/lib/services', () => ({ deckService: { findByPublicId: vi.fn(), addPrinting: vi.fn(), listDeckIdsSentToApp: vi.fn() } }));
 vi.mock('@/lib/partner-api/auth', () => ({ authenticatePartner: vi.fn() }));
 
 import { POST } from './route';
@@ -11,6 +11,7 @@ import { CALLER, DENIED, ctx, post } from '../../../_test/helpers';
 const mockAuth = vi.mocked(authenticatePartner);
 const mockFind = vi.mocked(deckService.findByPublicId);
 const mockAdd = vi.mocked(deckService.addPrinting);
+const mockSent = vi.mocked(deckService.listDeckIdsSentToApp);
 
 const call = (body: unknown) => POST(post('/decks/pub-1/cards', body), ctx({ deckId: 'pub-1' }));
 
@@ -19,7 +20,9 @@ describe('POST /api/partner/v1/decks/{deckId}/cards', () => {
     mockAuth.mockReset();
     mockFind.mockReset();
     mockAdd.mockReset();
+    mockSent.mockReset();
     mockAuth.mockResolvedValue(CALLER);
+    mockSent.mockResolvedValue({ success: true, data: ['pub-1'] });
     mockFind.mockResolvedValue({ success: true, data: { publicId: 'pub-1', userId: 'user-1' } } as never);
   });
 
@@ -82,6 +85,16 @@ describe('POST /api/partner/v1/decks/{deckId}/cards', () => {
     });
     expect(body.data.results[1]).toMatchObject({ printing_id: 'p-2', added: false, reason: 'invalid_zone' });
     expect(mockAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers 404 for a deck the player did not send to this app, adding nothing', async () => {
+    mockSent.mockResolvedValue({ success: true, data: [] });
+
+    const response = await call({ cards: [{ printing_id: 'p-1', quantity: 1 }] });
+
+    expect(response.status).toBe(404);
+    expect(mockSent).toHaveBeenCalledWith('user-1', 'client-1');
+    expect(mockAdd).not.toHaveBeenCalled();
   });
 
   it("answers 404 for a deck that is not the caller's, adding nothing", async () => {

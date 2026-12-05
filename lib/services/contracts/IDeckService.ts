@@ -898,6 +898,12 @@ export interface IDeckService {
   setDeckPartnerShare(publicId: string, userId: string, clientId: string, shared: boolean): AsyncResult<{ shared: boolean }>;
 
   /**
+   * Public ids of the caller's decks (owned or co-owned) sent to this app.
+   * Confines the general partner deck routes to what the player sent.
+   */
+  listDeckIdsSentToApp(userId: string, clientId: string): AsyncResult<string[]>;
+
+  /**
    * The caller's decks (owned or co-owned, never system decks) sent to this
    * app, most recently changed first, with an optional format filter.
    */

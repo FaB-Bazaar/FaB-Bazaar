@@ -91,6 +91,20 @@ describe('deck sharing with connected apps', () => {
   });
 });
 
+describe('listDeckIdsSentToApp', () => {
+  it("gives the public ids of the caller's decks sent to that app, and no others", async () => {
+    const sent = await makeDeck('Sent');
+    const otherApp = await makeDeck('Other app');
+    await makeDeck('Not sent');
+    await service.setDeckPartnerShare(sent.publicId, ownerId, appA, true);
+    await service.setDeckPartnerShare(otherApp.publicId, ownerId, appB, true);
+
+    expect(await service.listDeckIdsSentToApp(ownerId, appA)).toEqual({ success: true, data: [sent.publicId] });
+    expect(await service.listDeckIdsSentToApp(coOwnerId, appA)).toEqual({ success: true, data: [sent.publicId] });
+    expect(await service.listDeckIdsSentToApp(strangerId, appA)).toEqual({ success: true, data: [] });
+  });
+});
+
 describe('listPartnerDecks', () => {
   it("lists only the caller's decks shared with that app, newest first, with hero card and size", async () => {
     const old = await makeDeck('Old', { updatedAt: new Date('2026-01-01') });

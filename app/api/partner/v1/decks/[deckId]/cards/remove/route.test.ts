@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/services', () => ({
-  deckService: { findByPublicId: vi.fn(), removePrinting: vi.fn(), updateDeck: vi.fn() },
+  deckService: { findByPublicId: vi.fn(), removePrinting: vi.fn(), updateDeck: vi.fn(), listDeckIdsSentToApp: vi.fn() },
 }));
 vi.mock('@/lib/validation/matchup-validation', () => ({ sanitizeAllMatchups: vi.fn() }));
 vi.mock('@/lib/partner-api/auth', () => ({ authenticatePartner: vi.fn() }));
@@ -16,6 +16,7 @@ const mockAuth = vi.mocked(authenticatePartner);
 const mockFind = vi.mocked(deckService.findByPublicId);
 const mockRemove = vi.mocked(deckService.removePrinting);
 const mockUpdate = vi.mocked(deckService.updateDeck);
+const mockSent = vi.mocked(deckService.listDeckIdsSentToApp);
 const mockSanitize = vi.mocked(sanitizeAllMatchups);
 
 const call = (body: unknown) => POST(post('/decks/pub-1/cards/remove', body), ctx({ deckId: 'pub-1' }));
@@ -23,7 +24,8 @@ const deck = (metadata?: unknown) => ({ success: true, data: { publicId: 'pub-1'
 
 describe('POST /api/partner/v1/decks/{deckId}/cards/remove', () => {
   beforeEach(() => {
-    for (const m of [mockAuth, mockFind, mockRemove, mockUpdate, mockSanitize]) m.mockReset();
+    for (const m of [mockAuth, mockFind, mockRemove, mockUpdate, mockSanitize, mockSent]) m.mockReset();
+    mockSent.mockResolvedValue({ success: true, data: ['pub-1'] });
     mockAuth.mockResolvedValue(CALLER);
     mockFind.mockResolvedValue(deck());
     mockRemove.mockResolvedValue({ success: true, data: true });
@@ -81,6 +83,16 @@ describe('POST /api/partner/v1/decks/{deckId}/cards/remove', () => {
     await call({ cards: [{ printing_id: 'p-1' }] });
 
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for a deck the player did not send to this app, removing nothing', async () => {
+    mockSent.mockResolvedValue({ success: true, data: [] });
+
+    const response = await call({ cards: [{ printing_id: 'p-1' }] });
+
+    expect(response.status).toBe(404);
+    expect(mockSent).toHaveBeenCalledWith('user-1', 'client-1');
+    expect(mockRemove).not.toHaveBeenCalled();
   });
 
   it("answers 404 for a deck that is not the caller's and 400 for a bad body, removing nothing", async () => {

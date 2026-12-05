@@ -126,6 +126,7 @@ async function handleClientCredentialsGrant(body: FormData) {
 async function handleRefreshTokenGrant(body: FormData) {
   const refreshToken = body.get('refresh_token') as string;
   const clientId = body.get('client_id') as string;
+  const clientSecret = (body.get('client_secret') as string | null) || undefined;
 
   console.log('🔄 Processing refresh token grant:', { clientId, hasRefreshToken: !!refreshToken });
 
@@ -137,14 +138,15 @@ async function handleRefreshTokenGrant(body: FormData) {
   }
 
   // Refresh access token using service layer
-  const result = await oauthFlowService.refreshAccessToken(refreshToken, clientId);
+  const result = await oauthFlowService.refreshAccessToken(refreshToken, clientId, clientSecret);
 
   if (!result.success) {
     console.log(`❌ Token refresh failed: ${result.error}`);
+    const invalidClient = result.error?.includes('credentials');
     return NextResponse.json({
-      error: 'invalid_grant',
+      error: invalidClient ? 'invalid_client' : 'invalid_grant',
       error_description: result.error
-    }, { status: 400 });
+    }, { status: invalidClient ? 401 : 400 });
   }
 
   console.log(`✅ Tokens refreshed successfully`);

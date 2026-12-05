@@ -169,7 +169,13 @@ Content-Type: application/x-www-form-urlencoded
 
 grant_type=refresh_token
 &refresh_token=REFRESH_TOKEN
-&client_id=YOUR_CLIENT_ID`}</Code>
+&client_id=YOUR_CLIENT_ID
+&client_secret=YOUR_CLIENT_SECRET`}</Code>
+          <p>
+            The client secret is required here as in Step 3 (or send it with HTTP Basic). Without it the refresh
+            answers <C>401</C> with <C>{`{ "error": "invalid_client" }`}</C>, so a leaked refresh token alone is
+            never enough.
+          </p>
           <p>
             <strong>Every refresh returns a new refresh token, and the old one stops working.</strong> Store the new
             one each time (and refresh one player at a time, or two refreshes race and one loses).

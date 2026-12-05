@@ -303,6 +303,7 @@ export interface IOAuthFlowService {
    *
    * @param refreshToken - The refresh token JWT
    * @param clientId - The client ID (for validation)
+   * @param clientSecret - Required for a confidential client's partner-scoped grant
    * @returns New access token and refresh token
    *
    * @example
@@ -312,7 +313,8 @@ export interface IOAuthFlowService {
    */
   refreshAccessToken(
     refreshToken: string,
-    clientId: string
+    clientId: string,
+    clientSecret?: string
   ): AsyncResult<TokenResponseDTO>;
 
   // ========================================

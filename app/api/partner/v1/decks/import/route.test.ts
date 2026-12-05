@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/services', () => ({
-  deckService: {},
+  deckService: { setDeckPartnerShare: vi.fn() },
   printingsService: {},
   bannedCardsService: {},
 }));
@@ -11,16 +11,20 @@ vi.mock('@/lib/partner-api/auth', () => ({ authenticatePartner: vi.fn() }));
 import { POST } from './route';
 import { importFabraryDeck } from '@/lib/deck/import-fabrary';
 import { authenticatePartner } from '@/lib/partner-api/auth';
+import { deckService } from '@/lib/services';
 import { CALLER, ctx, post } from '../../_test/helpers';
 
 const mockAuth = vi.mocked(authenticatePartner);
 const mockImport = vi.mocked(importFabraryDeck);
+const mockShare = vi.mocked(deckService.setDeckPartnerShare);
 
 describe('POST /api/partner/v1/decks/import', () => {
   beforeEach(() => {
     mockAuth.mockReset();
     mockImport.mockReset();
+    mockShare.mockReset();
     mockAuth.mockResolvedValue(CALLER);
+    mockShare.mockResolvedValue({ success: true, data: { shared: true } });
   });
 
   it('creates a deck for the caller from a decklist and reports what did not resolve', async () => {
@@ -50,6 +54,24 @@ describe('POST /api/partner/v1/decks/import', () => {
         unresolved: ['Mystery Card (red)'],
       },
     });
+  });
+
+  it('sends the new deck to the app that created it, so the app can open it', async () => {
+    mockImport.mockResolvedValue({
+      success: true,
+      data: {
+        publicId: 'pub-7',
+        deckName: 'Kano',
+        format: 'Blitz',
+        hero: { name: 'Kano', printingId: 'p-hero' },
+        summary: { cardsRequested: 40, cardsResolved: 40, cardsAdded: 40, failed: 0 },
+        unresolved: [],
+      },
+    });
+
+    await POST(post('/decks/import', { text: 'Name: Kano\n...' }), ctx({}));
+
+    expect(mockShare).toHaveBeenCalledWith('pub-7', 'user-1', 'client-1', true);
   });
 
   it('answers 400 with the reason when the list cannot be read', async () => {

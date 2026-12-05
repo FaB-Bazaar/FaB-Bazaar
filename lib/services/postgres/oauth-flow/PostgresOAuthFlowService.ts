@@ -223,6 +223,12 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         .set({ used: true, usedAt: new Date() })
         .where(eq(oauthAuthorizationCodes.id, authCode.id));
 
+      // A confidential client proves its secret before it gets partner tokens
+      // (validateClient checks a secret only when one is sent).
+      if (this.partnerGrantNeedsSecret(authCode.scope, clientResult.data.token_endpoint_auth_method) && !input.clientSecret) {
+        return { success: false, error: 'Invalid client credentials' };
+      }
+
       // Validate redirect URI matches
       if (authCode.redirectUri !== input.redirectUri) {
         return {
@@ -372,7 +378,8 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
    */
   async refreshAccessToken(
     refreshToken: string,
-    clientId: string
+    clientId: string,
+    clientSecret?: string
   ): AsyncResult<TokenResponseDTO> {
     try {
       // Verify refresh token JWT (partner-scoped grants are signed with their own key)
@@ -410,7 +417,12 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
       // FK to oauth_clients, so orphans from before revokeClient cleaned up
       // after itself still exist.
       const [client] = await db
-        .select({ id: oauthClients.id, redirectUris: oauthClients.redirectUris })
+        .select({
+          id: oauthClients.id,
+          redirectUris: oauthClients.redirectUris,
+          tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+          clientSecretHash: oauthClients.clientSecret,
+        })
         .from(oauthClients)
         .where(eq(oauthClients.clientId, clientId));
 
@@ -430,6 +442,15 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
       );
       if (!approved) {
         return { success: false, error: APP_NOT_APPROVED };
+      }
+
+      // A leaked refresh token alone must not keep a partner link alive: a
+      // confidential client proves its secret on every refresh. Full-access
+      // grants (AI assistants) are not held to this yet.
+      if (this.partnerGrantNeedsSecret(tokenRecord.scope, client.tokenEndpointAuthMethod)) {
+        if (!clientSecret || !(await bcrypt.compare(clientSecret, client.clientSecretHash))) {
+          return { success: false, error: 'Invalid client credentials' };
+        }
       }
 
       // Check refresh token expiration
@@ -581,6 +602,11 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
    * The scope of each live grant this user has given this client. A grant is
    * live while its access or refresh token has not expired.
    */
+  /** A partner-scoped grant to a client registered with a secret. */
+  private partnerGrantNeedsSecret(scope: string, tokenEndpointAuthMethod: string | null): boolean {
+    return classifyScopeRequest(scope).kind === 'partner' && tokenEndpointAuthMethod !== 'none';
+  }
+
   async listGrantedScopes(userId: string, clientId: string): AsyncResult<string[]> {
     try {
       const now = new Date();

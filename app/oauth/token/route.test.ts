@@ -134,6 +134,21 @@ describe('POST /oauth/token — refresh_token', () => {
     ));
 
     expect(res.status).toBe(200);
-    expect(mockRefresh).toHaveBeenCalledWith('rt', CLIENT_ID);
+    expect(mockRefresh).toHaveBeenCalledWith('rt', CLIENT_ID, CLIENT_SECRET);
+  });
+
+  it('passes a client_secret sent in the body', async () => {
+    await POST(tokenRequest({ grant_type: 'refresh_token', refresh_token: 'rt', client_id: CLIENT_ID, client_secret: CLIENT_SECRET }));
+
+    expect(mockRefresh).toHaveBeenCalledWith('rt', CLIENT_ID, CLIENT_SECRET);
+  });
+
+  it('answers 401 invalid_client when the client credentials are wrong', async () => {
+    mockRefresh.mockResolvedValueOnce({ success: false, error: 'Invalid client credentials' });
+
+    const res = await POST(tokenRequest({ grant_type: 'refresh_token', refresh_token: 'rt', client_id: CLIENT_ID }));
+
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toBe('invalid_client');
   });
 });
