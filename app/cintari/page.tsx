@@ -118,8 +118,9 @@ Content-Type: application/json
   &code_challenge_method=S256`}</Code>
           <p>
             The player signs in to FaB Bazaar if they aren&apos;t already, sees “Allow Cintari to connect to your FaB
-            Bazaar account?” with exactly what it may do, and clicks Allow. A player who already approved Cintari
-            (and hasn&apos;t removed it) skips that screen.
+            Bazaar account?” with exactly what it may do, and clicks Allow. While Cintari holds a working token for
+            that player (one that hasn&apos;t expired or been removed), they skip that screen; otherwise they see it
+            again.
           </p>
           <p>FaB Bazaar then sends them back to your redirect URI:</p>
           <Code>{`https://your-cintari-site/auth/fabbazaar/callback?code=ONE_TIME_CODE&state=RANDOM_STATE
@@ -177,13 +178,15 @@ grant_type=refresh_token
             never enough.
           </p>
           <p>
-            <strong>Every refresh returns a new refresh token, and the old one stops working.</strong> Store the new
-            one each time (and refresh one player at a time, or two refreshes race and one loses).
+            <strong>Every refresh returns a new refresh token; store it each time.</strong> The one it replaced keeps
+            working for 60 seconds and answers with the same new pair, so a refresh whose response you lost can simply
+            be retried, and two refreshes at once both get the same tokens. After that the old one is dead.
           </p>
           <p>
-            Refresh tokens currently stop working 30 days after the player connected. A failed refresh answers{" "}
-            <C>400</C> with <C>{`{ "error": "invalid_grant", "error_description": "…" }`}</C>: send the player through
-            Step 2 again; if they already approved Cintari, that is a quick redirect with no screen.
+            A refresh token lasts 30 days from the last refresh, so a player who plays at least once a month stays
+            connected. A failed refresh answers <C>400</C> with{" "}
+            <C>{`{ "error": "invalid_grant", "error_description": "…" }`}</C>: send the player through Step 2 again. They
+            will see the Allow screen again, since Cintari no longer holds a working token for them.
           </p>
         </Step>
 

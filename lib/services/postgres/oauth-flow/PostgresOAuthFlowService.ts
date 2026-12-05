@@ -43,6 +43,10 @@ import type { AsyncResult } from '../../contracts/common';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 
+/** How long a rotated-out refresh token is still accepted (it gets the new pair). */
+const REFRESH_GRACE_MS = 60_000;
+const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 3600 * 1000;
+
 export class PostgresOAuthFlowService implements IOAuthFlowService {
   // ========================================
   // Client Validation
@@ -395,13 +399,17 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         }
       }
 
-      // Find token record in database
+      // Find token record in database: by the live refresh token, or by the
+      // one it replaced (accepted during the rotation grace period below).
       const [tokenRecord] = await db
         .select()
         .from(oauthAccessTokens)
         .where(
           and(
-            eq(oauthAccessTokens.refreshToken, refreshToken),
+            or(
+              eq(oauthAccessTokens.refreshToken, refreshToken),
+              eq(oauthAccessTokens.previousRefreshToken, refreshToken)
+            ),
             eq(oauthAccessTokens.clientId, clientId)
           )
         );
@@ -461,6 +469,12 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         };
       }
 
+      // The refresh token this one replaced: answer with the pair it was
+      // rotated into, while the grace period lasts.
+      if (tokenRecord.refreshToken !== refreshToken) {
+        return this.replayRotation(tokenRecord, refreshToken);
+      }
+
       // Generate new tokens
       const newAccessToken = this.generateAccessToken(
         tokenRecord.userId,
@@ -473,15 +487,30 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         tokenRecord.scope
       );
 
-      // Update token record
-      await db
+      // Rotate only if this token is still the live one (compare-and-set): of
+      // two refreshes at once, one rotates and the other replays its result.
+      // Partner grants get a rolling window — they prove their secret every time.
+      const now = Date.now();
+      const rotated = await db
         .update(oauthAccessTokens)
         .set({
           accessToken: newAccessToken,
           refreshToken: newRefreshToken,
-          expiresAt: new Date(Date.now() + 3600 * 1000),
+          expiresAt: new Date(now + 3600 * 1000),
+          previousRefreshToken: refreshToken,
+          previousRefreshTokenUntil: new Date(now + REFRESH_GRACE_MS),
+          ...(classifyScopeRequest(tokenRecord.scope).kind === 'partner' && {
+            refreshTokenExpiresAt: new Date(now + REFRESH_TOKEN_LIFETIME_MS),
+          }),
         })
-        .where(eq(oauthAccessTokens.id, tokenRecord.id));
+        .where(and(eq(oauthAccessTokens.id, tokenRecord.id), eq(oauthAccessTokens.refreshToken, refreshToken)))
+        .returning({ id: oauthAccessTokens.id });
+
+      if (rotated.length === 0) {
+        const [current] = await db.select().from(oauthAccessTokens).where(eq(oauthAccessTokens.id, tokenRecord.id));
+        if (!current) return { success: false, error: 'Refresh token not found' };
+        return this.replayRotation(current, refreshToken);
+      }
 
       return {
         success: true,
@@ -602,6 +631,32 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
    * The scope of each live grant this user has given this client. A grant is
    * live while its access or refresh token has not expired.
    */
+  /**
+   * A refresh with the token a rotation just replaced: within the grace period
+   * the answer is the pair it was rotated into (a lost response is retried, or
+   * two refreshes raced); after it, the old token is dead.
+   */
+  private replayRotation(
+    record: typeof oauthAccessTokens.$inferSelect,
+    presented: string,
+  ): Awaited<AsyncResult<TokenResponseDTO>> {
+    const now = Date.now();
+    const inGrace = record.previousRefreshToken === presented
+      && record.previousRefreshTokenUntil != null
+      && now < record.previousRefreshTokenUntil.getTime();
+    if (!inGrace || !record.refreshToken) return { success: false, error: 'Refresh token not found' };
+    return {
+      success: true,
+      data: {
+        access_token: record.accessToken,
+        token_type: 'Bearer',
+        expires_in: Math.max(0, Math.round((record.expiresAt.getTime() - now) / 1000)),
+        refresh_token: record.refreshToken,
+        scope: record.scope,
+      },
+    };
+  }
+
   /** A partner-scoped grant to a client registered with a secret. */
   private partnerGrantNeedsSecret(scope: string, tokenEndpointAuthMethod: string | null): boolean {
     return classifyScopeRequest(scope).kind === 'partner' && tokenEndpointAuthMethod !== 'none';
@@ -671,7 +726,8 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         type: 'access_token',
       },
       JWT_SECRET,
-      { expiresIn: '1h' }
+      // A random id, so two tokens signed in the same second still differ.
+      { expiresIn: '1h', jwtid: crypto.randomUUID() }
     );
   }
 
@@ -690,7 +746,7 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
         type: 'refresh_token',
       },
       JWT_SECRET,
-      { expiresIn: '30d' }
+      { expiresIn: '30d', jwtid: crypto.randomUUID() }
     );
   }
 

@@ -1032,6 +1032,10 @@ export const oauthAccessTokens = pgTable('oauth_access_tokens', {
   expiresAt: timestamp('expires_at').notNull(),
   refreshToken: text('refresh_token').unique(),
   refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
+  // The refresh token this one replaced, still accepted until the time below
+  // (rotation grace period, migration 0140).
+  previousRefreshToken: text('previous_refresh_token'),
+  previousRefreshTokenUntil: timestamp('previous_refresh_token_until'),
 
   // Timestamps
   createdAt: timestamp('created_at').defaultNow().notNull(),

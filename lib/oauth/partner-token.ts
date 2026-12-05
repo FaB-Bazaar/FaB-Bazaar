@@ -31,7 +31,8 @@ export function signPartnerToken(
   return jwt.sign(
     { sub: input.userId, client_id: input.clientId, scope: input.scope, type: input.type },
     partnerKey(),
-    { expiresIn: expiresInSeconds, audience: AUDIENCE },
+    // A random id, so two tokens signed in the same second still differ.
+    { expiresIn: expiresInSeconds, audience: AUDIENCE, jwtid: crypto.randomUUID() },
   );
 }
 
