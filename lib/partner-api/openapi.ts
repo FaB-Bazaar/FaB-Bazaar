@@ -28,7 +28,8 @@ const envelope = (data: object, extra: Record<string, object> = {}) => ({
 const json = (schema: object) => ({ 'application/json': { schema } });
 
 function operation(
-  scope: PartnerScope,
+  /** null: any partner token will do, whatever its scopes. */
+  scope: PartnerScope | null,
   spec: {
     operationId: string;
     summary: string;
@@ -43,7 +44,7 @@ function operation(
   const responses: Record<string, object> = {
     [spec.success.status]: { description: spec.success.description, content: json(spec.success.schema) },
     '401': errorResponse('Missing, expired or invalid access token.'),
-    '403': errorResponse(`The token lacks the "${scope}" scope.`),
+    '403': errorResponse(scope ? `The token lacks the "${scope}" scope.` : 'The app is not approved to use the partner API.'),
   };
   for (const [status, description] of Object.entries(spec.errors ?? {})) {
     responses[status] = errorResponse(description);
@@ -53,7 +54,7 @@ function operation(
     summary: spec.summary,
     ...(spec.description ? { description: spec.description } : {}),
     tags: spec.tags,
-    security: [{ oauth2: [scope] }],
+    security: [{ oauth2: scope ? [scope] : [] }],
     ...(spec.parameters ? { parameters: spec.parameters } : {}),
     ...(spec.requestBody ? { requestBody: spec.requestBody } : {}),
     responses,
@@ -198,6 +199,28 @@ export function buildOpenApiSpec(baseUrl: string) {
             '404': '`binder_id` is not one of the user\'s binders.',
             '409': 'No free binder name could be found; send a different `binder_name`.',
             '422': 'None of the items matched a card. Nothing was created; `error.details.unresolved` lists why.',
+          },
+        }),
+      },
+      '/me': {
+        get: operation(null, {
+          operationId: 'getMe',
+          summary: 'Which account the token belongs to',
+          description:
+            'The FaB Bazaar account the user linked, so the app can show them who they are connected as. Any partner token works, whatever its scopes. ' +
+            'Only the public display name and profile link; identify the link by your own user, not by these.',
+          tags: ['Account'],
+          success: {
+            status: '200',
+            description: 'The linked account.',
+            schema: envelope({
+              type: 'object',
+              required: ['display_name', 'profile_url'],
+              properties: {
+                display_name: { type: 'string', examples: ['mistercakes'] },
+                profile_url: { type: 'string', description: 'Path of their public profile on FaB Bazaar.', examples: ['/profile/mistercakes'] },
+              },
+            }),
           },
         }),
       },

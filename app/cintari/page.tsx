@@ -302,12 +302,24 @@ PUT …/matchups/briar_warden_of_thorns
               connected and offer Step 2 again.
             </li>
             <li>
+              <strong>Disconnecting from Cintari&apos;s side</strong> (the player unlinks in Cintari or deletes their
+              account there): revoke their token, with the client secret as in Step 3. This ends that player&apos;s
+              link the same way, and always answers <C>200</C>:
+              <Code>{`POST ${SITE}/oauth/revoke
+Content-Type: application/x-www-form-urlencoded
+
+token=REFRESH_TOKEN
+&client_id=YOUR_CLIENT_ID
+&client_secret=YOUR_CLIENT_SECRET`}</Code>
+            </li>
+            <li>
               <strong>A deck stopped showing up</strong> (<C>404</C>) means the player switched off “Send to” for it
               or deleted it.
             </li>
             <li>
-              <strong>Who is connected.</strong> The API has no “who am I” endpoint yet. Identify the link by your own
-              user (via <C>state</C>), not by anything inside the token.
+              <strong>Who is connected.</strong> <C>{`GET ${SITE}/api/partner/v1/me`}</C> (any token) answers the
+              player&apos;s <C>display_name</C> and <C>profile_url</C>, to show them which FaB Bazaar account is linked.
+              Still identify the link by your own user (via <C>state</C>), not by the name.
             </li>
             <li>
               <strong>Be gentle.</strong> Cache deck lists and exports between games instead of fetching per action;

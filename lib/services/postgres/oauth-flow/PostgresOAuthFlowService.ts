@@ -632,6 +632,57 @@ export class PostgresOAuthFlowService implements IOAuthFlowService {
    * live while its access or refresh token has not expired.
    */
   /**
+   * Token revocation (RFC 7009): an app ends a player's link from its side.
+   * Either token of a grant (or a refresh token still in its rotation grace)
+   * ends EVERY grant of that player to that app, as when the player removes the
+   * app on FaB Bazaar. A token that is unknown, or not this client's, revokes
+   * nothing and is not an error. A client registered with a secret must send it.
+   */
+  async revokeToken(input: { token: string; clientId: string; clientSecret?: string }): AsyncResult<{ revoked: boolean }> {
+    try {
+      const [client] = await db
+        .select({ authMethod: oauthClients.tokenEndpointAuthMethod, secretHash: oauthClients.clientSecret })
+        .from(oauthClients)
+        .where(eq(oauthClients.clientId, input.clientId));
+      if (!client) return { success: false, error: 'Invalid client credentials' };
+      if (client.authMethod !== 'none') {
+        if (!input.clientSecret || !(await bcrypt.compare(input.clientSecret, client.secretHash))) {
+          return { success: false, error: 'Invalid client credentials' };
+        }
+      }
+
+      const [grant] = await db
+        .select({ userId: oauthAccessTokens.userId })
+        .from(oauthAccessTokens)
+        .where(
+          and(
+            eq(oauthAccessTokens.clientId, input.clientId),
+            or(
+              eq(oauthAccessTokens.accessToken, input.token),
+              eq(oauthAccessTokens.refreshToken, input.token),
+              eq(oauthAccessTokens.previousRefreshToken, input.token)
+            )
+          )
+        )
+        .limit(1);
+      if (!grant) return { success: true, data: { revoked: false } };
+
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(oauthAccessTokens)
+          .where(and(eq(oauthAccessTokens.userId, grant.userId), eq(oauthAccessTokens.clientId, input.clientId)));
+        await tx
+          .delete(oauthAuthorizationCodes)
+          .where(and(eq(oauthAuthorizationCodes.userId, grant.userId), eq(oauthAuthorizationCodes.clientId, input.clientId)));
+      });
+      return { success: true, data: { revoked: true } };
+    } catch (error) {
+      console.error('[PostgresOAuthFlowService] revokeToken error:', error);
+      return { success: false, error: 'Failed to revoke token' };
+    }
+  }
+
+  /**
    * A refresh with the token a rotation just replaced: within the grace period
    * the answer is the pair it was rotated into (a lost response is retried, or
    * two refreshes raced); after it, the old token is dead.

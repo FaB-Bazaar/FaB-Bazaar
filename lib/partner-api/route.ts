@@ -18,7 +18,7 @@ export function partnerError(status: number, code: string, message: string, deta
 type Authed = Extract<PartnerAuth, { ok: true }>;
 
 export function partnerRoute<P = Record<string, never>>(
-  scope: PartnerScope,
+  scope: PartnerScope | null,
   handler: (ctx: { request: NextRequest; auth: Authed; params: P }) => Promise<NextResponse>,
 ) {
   return async (request: NextRequest, context: { params: Promise<P> }) => {

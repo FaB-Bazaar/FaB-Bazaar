@@ -135,6 +135,12 @@ describe('authenticatePartner', () => {
     }
   });
 
+  it('with no particular scope required, accepts a partner token of any scope', async () => {
+    const result = await authenticatePartner(request(`Bearer ${accessToken('decks:read')}`), null);
+
+    expect(result).toMatchObject({ ok: true, userId: 'user-1' });
+  });
+
   it('answers 403 naming the missing scope when the token lacks it', async () => {
     const result = await authenticatePartner(request(`Bearer ${accessToken('decks:read')}`), 'collection:write');
 

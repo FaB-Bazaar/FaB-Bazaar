@@ -317,6 +317,13 @@ export interface IOAuthFlowService {
     clientSecret?: string
   ): AsyncResult<TokenResponseDTO>;
 
+  /**
+   * Token revocation (RFC 7009). Either token of a grant ends every grant of
+   * that user to that client. Unknown / another client's token: revoked false.
+   * Fails only on client authentication ("Invalid client credentials").
+   */
+  revokeToken(input: { token: string; clientId: string; clientSecret?: string }): AsyncResult<{ revoked: boolean }>;
+
   // ========================================
   // Dynamic Client Registration (RFC 7591)
   // ========================================

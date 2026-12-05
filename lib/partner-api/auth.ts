@@ -25,7 +25,8 @@ const UNAUTHORIZED: PartnerAuth = {
 
 export async function authenticatePartner(
   request: NextRequest,
-  requiredScope: PartnerScope,
+  /** null: any partner token will do (e.g. /me), whatever it may access. */
+  requiredScope: PartnerScope | null,
 ): Promise<PartnerAuth> {
   const header = request.headers.get('authorization') ?? '';
   if (!header.startsWith('Bearer ')) return UNAUTHORIZED;
@@ -49,12 +50,12 @@ export async function authenticatePartner(
   if (!user.success || !user.data) return UNAUTHORIZED;
 
   const scopes = parseScopes(claims.scope);
-  if (!hasScope(scopes, requiredScope)) {
+  if (requiredScope === null ? scopes.size === 0 : !hasScope(scopes, requiredScope)) {
     return {
       ok: false,
       status: 403,
       code: 'insufficient_scope',
-      message: `This token is missing the "${requiredScope}" scope.`,
+      message: requiredScope ? `This token is missing the "${requiredScope}" scope.` : 'This token carries no partner scope.',
     };
   }
 

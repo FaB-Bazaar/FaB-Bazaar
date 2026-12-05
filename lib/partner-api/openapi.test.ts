@@ -9,7 +9,7 @@ const spec = buildOpenApiSpec('https://example.test') as any;
 
 /** Every `export const METHOD = partnerRoute('scope', …)` under app/api/partner/v1. */
 function operationsOnDisk() {
-  const found: Array<{ path: string; method: string; scope: string }> = [];
+  const found: Array<{ path: string; method: string; scope: string | null }> = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
@@ -25,8 +25,9 @@ function operationsOnDisk() {
           .split(sep)
           .map(part => part.replace(/^\[(.+)\]$/, '{$1}'))
           .join('/');
-      for (const m of source.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = partnerRoute(?:<[^>]*>)?\(\s*'([^']+)'/g)) {
-        found.push({ path, method: m[1].toLowerCase(), scope: m[2] });
+      // partnerRoute(null, …) = any partner token, whatever its scope.
+      for (const m of source.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = partnerRoute(?:<[^>]*>)?\(\s*(?:'([^']+)'|null)/g)) {
+        found.push({ path, method: m[1].toLowerCase(), scope: m[2] ?? null });
       }
     }
   };
@@ -56,7 +57,7 @@ describe('partner API OpenAPI spec', () => {
     for (const op of onDisk) {
       const described = spec.paths[op.path]?.[op.method];
       expect(described, `${op.method.toUpperCase()} ${op.path} is missing from the spec`).toBeDefined();
-      expect(described.security, `${op.method.toUpperCase()} ${op.path}`).toEqual([{ oauth2: [op.scope] }]);
+      expect(described.security, `${op.method.toUpperCase()} ${op.path}`).toEqual([{ oauth2: op.scope ? [op.scope] : [] }]);
     }
   });
 
