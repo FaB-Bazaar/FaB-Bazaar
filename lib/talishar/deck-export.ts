@@ -7,7 +7,7 @@
 // sideboard) is `sideboardTotal`. The bench is never exported.
 
 import { toTalisharIdentifier } from '@/lib/utils';
-import { HERO_INFO, YOUNG_HERO_INFO, getTalisharHeroSlug } from '@/lib/fab-constants';
+import { HERO_INFO, YOUNG_HERO_INFO, getTalisharHeroSlug, toHeroDisplayName } from '@/lib/fab-constants';
 import type { DeckDTO } from '@/lib/services/contracts/IDeckService';
 
 /** FaB Bazaar deck formats → Talishar format codes. */
@@ -29,7 +29,14 @@ export interface TalisharCard {
   identifier: string;
   total: number;
   sideboardTotal?: number;
+  /** Only with `includeCardDetails` (partner game clients; Talishar never gets these). */
+  name?: string | null;
+  pitch?: number | null;
+  set?: string | null;
+  collector_number?: string | null;
 }
+
+type CardDetails = Required<Pick<TalisharCard, 'name' | 'pitch' | 'set' | 'collector_number'>>;
 
 export interface TalisharMatchup {
   id: string;        // Talishar expects "id"
@@ -54,6 +61,8 @@ export interface TalisharExportOptions {
   matchupId?: string | null;
   /** Add a collector number → image URL map (graphical clients). */
   includeArt?: boolean;
+  /** Add each card's name, pitch, set and collector number (from the first printing of it in the list). */
+  includeCardDetails?: boolean;
 }
 
 export interface TalisharExportDeps {
@@ -73,16 +82,27 @@ export function buildTalisharIdentifier(printing: any, fallbackId: string): stri
   const baseIdentifier =
     parts.map((p: string) => toTalisharIdentifier(p)).filter(Boolean).join('__') || fallbackId;
 
-  const pitchValue = printing.printingDetails?.pitch;
-  let pitch: number | null = null;
-  if (typeof pitchValue === 'number') {
-    pitch = pitchValue;
-  } else if (pitchValue && typeof pitchValue === 'object' && '$numberInt' in pitchValue) {
-    pitch = parseInt(pitchValue.$numberInt, 10);
-  }
+  const pitch = pitchOf(printing);
 
   if (pitch && PITCH_COLOR_MAP[pitch]) return `${baseIdentifier}_${PITCH_COLOR_MAP[pitch]}`;
   return baseIdentifier;
+}
+
+function pitchOf(printing: any): number | null {
+  const value = printing.printingDetails?.pitch;
+  if (typeof value === 'number') return value;
+  if (value && typeof value === 'object' && '$numberInt' in value) return parseInt(value.$numberInt, 10);
+  return null;
+}
+
+function cardDetails(printing: any): CardDetails {
+  const d = printing.printingDetails ?? {};
+  return {
+    name: d.display_name || d.name || null,
+    pitch: pitchOf(printing),
+    set: typeof d.set === 'string' && d.set ? d.set.toUpperCase() : null,
+    collector_number: d.collector_number || null,
+  };
 }
 
 /** A matchup's hero id as a display name ("dorinthea_ironsong" → "Dorinthea"). */
@@ -130,17 +150,18 @@ export async function buildTalisharDeckExport(
   options: TalisharExportOptions,
   deps: TalisharExportDeps,
 ): Promise<TalisharDeckExport> {
-  const cardCounts = new Map<string, { total: number; sideboardTotal: number }>();
-  const add = (cardId: string, quantity: number, zone: 'total' | 'sideboardTotal') => {
+  const cardCounts = new Map<string, { total: number; sideboardTotal: number; details?: CardDetails }>();
+  const add = (cardId: string, quantity: number, zone: 'total' | 'sideboardTotal', printing?: any) => {
     const existing = cardCounts.get(cardId) || { total: 0, sideboardTotal: 0 };
     existing[zone] += quantity;
+    if (!existing.details && printing) existing.details = cardDetails(printing);
     cardCounts.set(cardId, existing);
   };
 
   // Hero cards (main deck) — the exact Talishar slug when there is one.
   deck.hero.forEach(printing => {
     const heroName = (printing.printingDetails?.name || '').toLowerCase();
-    add(getTalisharHeroSlug(heroName) || buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total');
+    add(getTalisharHeroSlug(heroName) || buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total', printing);
   });
 
   // No hero printing in the deck but a hero name: add the hero so Talishar can
@@ -151,18 +172,20 @@ export async function buildTalisharDeckExport(
       ?? YOUNG_HERO_INFO[heroKey as keyof typeof YOUNG_HERO_INFO];
     if (heroInfo?.cardUniqueId && await deps.hasHeroPrinting(heroInfo.cardUniqueId)) {
       const identifier = getTalisharHeroSlug(heroKey) || toTalisharIdentifier(heroKey) || heroKey.replace(/\s+/g, '_');
-      add(identifier, 1, 'total');
+      // No printing to read details from: the name comes from the roster key.
+      add(identifier, 1, 'total', { printingDetails: { display_name: toHeroDisplayName(heroKey) } });
     }
   }
 
-  deck.equipment.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total'));
-  deck.maindeck.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total'));
-  deck.inventory.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'sideboardTotal'));
+  deck.equipment.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total', printing));
+  deck.maindeck.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'total', printing));
+  deck.inventory.forEach(printing => add(buildTalisharIdentifier(printing, printing.printingId), printing.quantity || 1, 'sideboardTotal', printing));
 
   let cards: TalisharCard[] = Array.from(cardCounts.entries()).map(([identifier, counts]) => ({
     identifier,
     total: counts.total,
     ...(counts.sideboardTotal > 0 && { sideboardTotal: counts.sideboardTotal }),
+    ...(options.includeCardDetails && (counts.details ?? { name: null, pitch: null, set: null, collector_number: null })),
   }));
 
   // Matchups (lenient: a malformed one is skipped, never fails the export).

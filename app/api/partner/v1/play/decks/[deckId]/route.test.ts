@@ -38,9 +38,10 @@ describe('GET /api/partner/v1/play/decks/{deckId}', () => {
     expect(body.success).toBe(true);
     expect(body.data.name).toBe('Aether Kano');
     expect(body.data.format).toBe('blitz');
+    // Talishar's card counts plus each card's name, pitch, set and collector number.
     expect(body.data.cards).toEqual([
-      { identifier: 'blazing_aether_red', total: 2 },
-      { identifier: 'sink_below_red', total: 0, sideboardTotal: 1 },
+      { identifier: 'blazing_aether_red', total: 2, name: 'blazing aether', pitch: 1, set: null, collector_number: 'DTD001' },
+      { identifier: 'sink_below_red', total: 0, sideboardTotal: 1, name: 'sink below', pitch: 1, set: null, collector_number: 'DTD001' },
     ]);
     expect(body.data.matchups[0]).toMatchObject({ heroId: 'briar', sideboard: { in: ['sink_below_red'], out: ['blazing_aether_red'] } });
     expect(body.data).not.toHaveProperty('art');
@@ -49,7 +50,7 @@ describe('GET /api/partner/v1/play/decks/{deckId}', () => {
   it("applies a matchup's swaps and adds art when asked", async () => {
     const response = await GET(get('/play/decks/pub-1?matchup=briar&include_art=1'), ctx({ deckId: 'pub-1' }));
     const body = await response.json();
-    expect(body.data.cards).toContainEqual({ identifier: 'blazing_aether_red', total: 1, sideboardTotal: 1 });
+    expect(body.data.cards).toContainEqual(expect.objectContaining({ identifier: 'blazing_aether_red', total: 1, sideboardTotal: 1 }));
     expect(body.data.art).toEqual({ DTD001: 'https://img/1' });
   });
 

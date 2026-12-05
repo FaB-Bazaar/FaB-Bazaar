@@ -295,7 +295,7 @@ export function buildOpenApiSpec(baseUrl: string) {
           tags: ['Play'],
           parameters: [
             pathParam('deckId', 'Deck id from `listPlayDecks`.'),
-            { name: 'matchup', in: 'query', description: "A matchup plan's `hero_id`: apply that plan's sideboard swaps to the counts.", schema: { type: 'string' } },
+            { name: 'matchup', in: 'query', description: "A matchup plan's `hero_id`: the full list comes back with that plan's sideboard swaps already applied to the counts. A hero id with no plan returns the list unchanged.", schema: { type: 'string' } },
             { name: 'include_art', in: 'query', description: 'Set to `1` to add `art`, a collector number → image URL map of the printings in the deck.', schema: { type: 'string', enum: ['1'] } },
           ],
           success: { status: '200', description: 'The playable deck.', schema: envelope(ref('PlayableDeck')) },
@@ -573,11 +573,15 @@ export function buildOpenApiSpec(baseUrl: string) {
               type: 'array',
               items: {
                 type: 'object',
-                required: ['identifier', 'total'],
+                required: ['identifier', 'total', 'name', 'pitch', 'set', 'collector_number'],
                 properties: {
                   identifier: { type: 'string', description: 'Talishar card id.', examples: ['sink_below_red', 'comet_storm__shock_red'] },
                   total: { type: 'integer', description: 'Copies in the deck (hero, equipment and main deck).' },
                   sideboardTotal: { type: 'integer', description: 'Copies in the inventory.' },
+                  name: { type: ['string', 'null'], description: 'Card name.', examples: ['Sink Below'] },
+                  pitch: { type: ['integer', 'null'], description: '1 red, 2 yellow, 3 blue; null for cards without a pitch.' },
+                  set: { type: ['string', 'null'], description: 'Set code of the printing in the deck.', examples: ['DTD'] },
+                  collector_number: { type: ['string', 'null'], description: 'Collector number of the printing in the deck.', examples: ['DTD047'] },
                 },
               },
             },

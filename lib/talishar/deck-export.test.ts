@@ -73,6 +73,23 @@ describe('buildTalisharDeckExport', () => {
     expect(out.cards).toContainEqual({ identifier: 'sink_below_red', total: 3, sideboardTotal: 0 });
   });
 
+  it("adds each card's name, pitch, set and collector number when asked", async () => {
+    const detailed = deck({
+      hero: [],
+      heroName: undefined,
+      equipment: [],
+      maindeck: [card('blazing aether', 3, 1, { display_name: 'Blazing Aether', set: 'dtd', collector_number: 'DTD047' })],
+      inventory: [card('crown of seeds', 1, undefined, { display_name: 'Crown of Seeds', set: 'ros', collector_number: 'ROS015' })],
+    });
+
+    const out = await buildTalisharDeckExport(detailed, { includeCardDetails: true }, noFallback);
+
+    expect(out.cards).toEqual([
+      { identifier: 'blazing_aether_red', total: 3, name: 'Blazing Aether', pitch: 1, set: 'DTD', collector_number: 'DTD047' },
+      { identifier: 'crown_of_seeds', total: 0, sideboardTotal: 1, name: 'Crown of Seeds', pitch: null, set: 'ROS', collector_number: 'ROS015' },
+    ]);
+  });
+
   it('adds a collector number → image map only when asked', async () => {
     const withArt = deck({ maindeck: [card('blazing aether', 3, 1, { collector_number: 'DTD001', image_url: 'https://img/1' })] });
     expect((await buildTalisharDeckExport(withArt, { includeArt: true }, noFallback)).art).toEqual({ DTD001: 'https://img/1' });
@@ -86,5 +103,13 @@ describe('buildTalisharDeckExport', () => {
 
     const none = await buildTalisharDeckExport(deck({ hero: [] }), {}, noFallback);
     expect(none.cards.map(c => c.identifier)).not.toContain('kano_dracai_of_aether');
+  });
+
+  it('names the fallback hero when card details are asked for', async () => {
+    const hasHeroPrinting = vi.fn(async () => true);
+    const out = await buildTalisharDeckExport(deck({ hero: [] }), { includeCardDetails: true }, { hasHeroPrinting });
+    expect(out.cards[0]).toEqual({
+      identifier: 'kano_dracai_of_aether', total: 1, name: 'Kano, Dracai of Aether', pitch: null, set: null, collector_number: null,
+    });
   });
 });

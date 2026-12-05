@@ -4,7 +4,9 @@
 // Only for a deck the player sent to this app; anything else is 404.
 //
 // Query: matchup (a matchup plan's hero id — applies its sideboard swaps),
-// include_art=1 (adds a collector number → image URL map).
+// include_art=1 (adds a collector number → image URL map). Each card also
+// carries its name, pitch, set and collector number (Talishar's own route
+// does not get these).
 import { deckService, printingsService } from '@/lib/services';
 import { partnerError, partnerOk, partnerRoute } from '@/lib/partner-api/route';
 import { buildTalisharDeckExport } from '@/lib/talishar/deck-export';
@@ -20,7 +22,11 @@ export const GET = partnerRoute<{ deckId: string }>('decks:read', async ({ reque
   const url = new URL(request.url);
   const deck = await buildTalisharDeckExport(
     result.data,
-    { matchupId: url.searchParams.get('matchup'), includeArt: url.searchParams.get('include_art') === '1' },
+    {
+      matchupId: url.searchParams.get('matchup'),
+      includeArt: url.searchParams.get('include_art') === '1',
+      includeCardDetails: true,
+    },
     {
       hasHeroPrinting: async (cardUniqueId) => {
         const found = await printingsService.searchPrintings({ cardUniqueId }, { limit: 1, show: 'all' });
