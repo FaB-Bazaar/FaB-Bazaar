@@ -68,6 +68,15 @@ describe('POST /oauth/revoke', () => {
     expect((await res.json()).error).toBe('invalid_client');
   });
 
+  it('answers 503 temporarily_unavailable when revocation fails for another reason, so the app retries', async () => {
+    mockRevoke.mockResolvedValue({ success: false, error: 'db down' });
+
+    const res = await POST(revokeRequest({ token: 'rt', client_id: CLIENT_ID, client_secret: CLIENT_SECRET }));
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('temporarily_unavailable');
+  });
+
   it('answers 400 invalid_request without a token or a client', async () => {
     const noToken = await POST(revokeRequest({ client_id: CLIENT_ID }));
     const noClient = await POST(revokeRequest({ token: 'rt' }));
