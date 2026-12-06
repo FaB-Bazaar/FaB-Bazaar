@@ -475,9 +475,14 @@ export class PostgresWantsService implements IWantsService {
     options?: PaginationOptions
   ): AsyncResult<WantsListResultDTO> {
     try {
-      const conditions = [eq(wantsItems.userId, userId)];
+      // One list: that list's rows. No list: the user's wants added up across
+      // their lists — a card on several lists is ONE item (summed quantity,
+      // highest priority), which is what every caller that does not name a
+      // list wants to show.
+      const wants = filters?.wantsListId ? wantsItems : wantsRollup('wants_view');
 
-      // One list only; without it, every list's cards (one row per list copy).
+      const conditions = [eq(wants.userId, userId)];
+
       if (filters?.wantsListId) {
         conditions.push(eq(wantsItems.wantsListId, filters.wantsListId));
       }
@@ -488,7 +493,7 @@ export class PostgresWantsService implements IWantsService {
       }
 
       if (filters?.priority) {
-        conditions.push(eq(wantsItems.priority, filters.priority));
+        conditions.push(sql`${wants.priority} = ${filters.priority}`);
       }
 
       if (filters?.set) {
@@ -510,8 +515,8 @@ export class PostgresWantsService implements IWantsService {
       // Get total count
       const [countResult] = await db
         .select({ count: sql<number>`count(*)::int` })
-        .from(wantsItems)
-        .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+        .from(wants)
+        .innerJoin(printings, eq(wants.printingId, printings.printingId))
         .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
         .where(and(...conditions));
 
@@ -524,13 +529,13 @@ export class PostgresWantsService implements IWantsService {
       const pages = Math.ceil(total / limit);
 
       const results = await db
-        .select(this.buildSelectFields())
-        .from(wantsItems)
-        .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+        .select(this.buildSelectFields(wants))
+        .from(wants)
+        .innerJoin(printings, eq(wants.printingId, printings.printingId))
         .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
-        .innerJoin(users, eq(wantsItems.userId, users.id))
+        .innerJoin(users, eq(wants.userId, users.id))
         .where(and(...conditions))
-        .orderBy(desc(wantsItems.addedAt))
+        .orderBy(desc(wants.addedAt))
         .limit(limit)
         .offset(skip);
 
@@ -554,7 +559,8 @@ export class PostgresWantsService implements IWantsService {
   async countUserWants(userId: string): AsyncResult<number> {
     try {
       const [result] = await db
-        .select({ count: sql<number>`count(*)::int` })
+        // A printing on several lists is one want
+        .select({ count: sql<number>`count(DISTINCT ${wantsItems.printingId})::int` })
         .from(wantsItems)
         .where(eq(wantsItems.userId, userId));
 
@@ -593,9 +599,10 @@ export class PostgresWantsService implements IWantsService {
     try {
       const [stats] = await db
         .select({
-          totalUniqueCards: sql<number>`count(*)::int`,
+          // A printing on several lists is one unique card; copies add up
+          totalUniqueCards: sql<number>`count(DISTINCT ${wantsItems.printingId})::int`,
           totalCardQuantity: sql<number>`sum(${wantsItems.quantity})::int`,
-          highPriorityUniqueCount: sql<number>`count(*) FILTER (WHERE ${wantsItems.priority} = 'high')::int`,
+          highPriorityUniqueCount: sql<number>`count(DISTINCT ${wantsItems.printingId}) FILTER (WHERE ${wantsItems.priority} = 'high')::int`,
           highPriorityQuantity: sql<number>`sum(${wantsItems.quantity}) FILTER (WHERE ${wantsItems.priority} = 'high')::int`,
           totalEstimatedValue: sql<number>`sum(${printings.tcgMarket} * ${wantsItems.quantity})::real`,
         })
@@ -1182,18 +1189,22 @@ export class PostgresWantsService implements IWantsService {
     }
   }
 
-  private buildSelectFields() {
+  /**
+   * `wants` is where the wants columns come from: the table (one row per list
+   * copy) or the cross-list rollup (one row per printing).
+   */
+  private buildSelectFields(wants: typeof wantsItems | ReturnType<typeof wantsRollup> = wantsItems) {
     return {
       // Wants item fields
-      id: wantsItems.id,
-      userId: wantsItems.userId,
-      wantsListId: wantsItems.wantsListId,
-      printingId: wantsItems.printingId,
-      quantity: wantsItems.quantity,
-      priority: wantsItems.priority,
-      notes: wantsItems.notes,
-      addedAt: wantsItems.addedAt,
-      updatedAt: wantsItems.updatedAt,
+      id: wants.id,
+      userId: wants.userId,
+      wantsListId: wants.wantsListId,
+      printingId: wants.printingId,
+      quantity: wants.quantity,
+      priority: wants.priority,
+      notes: wants.notes,
+      addedAt: wants.addedAt,
+      updatedAt: wants.updatedAt,
       // Printing fields via JOIN
       set: printings.set,
       edition: printings.edition,
@@ -1234,7 +1245,7 @@ export class PostgresWantsService implements IWantsService {
     return {
       _id: row.id,
       userId: row.userId,
-      wantsListId: row.wantsListId,
+      wantsListId: row.wantsListId ?? undefined,
       printingId: row.printingId,
       card_unique_id: row.cardUniqueId,
       quantity: row.quantity,

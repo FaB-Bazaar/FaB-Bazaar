@@ -40,8 +40,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, totalCards: countResult.data });
     }
 
-    // Get wants list via service
-    const wantsResult = await wantsService.getUserWants(userId, undefined, {
+    // Get wants via service — one list when ?listId is given, else every list
+    const listId = searchParams.get("listId");
+    const wantsResult = await wantsService.getUserWants(userId, listId ? { wantsListId: listId } : undefined, {
       limit: 1000,
       sort: { addedAt: -1 },
     });
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { cardId, printingId, quantity, priority, notes } = body;
+    const { cardId, printingId, quantity, priority, notes, wantsListId } = body;
 
     // Require at least printingId or cardId
     if (!printingId && !cardId) {
@@ -174,6 +175,8 @@ export async function POST(request: NextRequest) {
       quantity: quantity || 1,
       priority: priority || "medium",
       notes: notes || "",
+      // Omitted = the user's Main list
+      ...(typeof wantsListId === "string" && wantsListId ? { wantsListId } : {}),
     });
 
     if (!result.success) {

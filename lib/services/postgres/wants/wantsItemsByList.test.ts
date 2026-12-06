@@ -165,12 +165,61 @@ describe('getUserWants', () => {
     expect(result.items[0]).toMatchObject({ printingId: p1, quantity: 4, wantsListId: cubeId });
   });
 
+  it('without a list, shows a card that is on two lists once, with the lists added up', async () => {
+    ok(await service.updateWantsItem(me, p1, { priority: 'high' }, cubeId));
+
+    const result = ok(await service.getUserWants(me));
+
+    expect(result.total).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ printingId: p1, quantity: 6, priority: 'high' });
+    // on several lists, so it belongs to no single one
+    expect(result.items[0].wantsListId).toBeUndefined();
+  });
+
+  it('without a list, a card on one list still says which list it is on', async () => {
+    ok(await service.removeWantsItem(me, p1, undefined, mainId));
+
+    const result = ok(await service.getUserWants(me));
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ printingId: p1, quantity: 4, wantsListId: cubeId });
+  });
+
+  it('without a list, the priority filter uses the highest priority across lists', async () => {
+    ok(await service.updateWantsItem(me, p1, { priority: 'high' }, cubeId));
+    ok(await service.updateWantsItem(me, p1, { priority: 'low' }, mainId));
+
+    expect(ok(await service.getUserWants(me, { priority: 'high' })).items).toHaveLength(1);
+    expect(ok(await service.getUserWants(me, { priority: 'low' })).items).toHaveLength(0);
+  });
+
   it('returns nothing for a list that belongs to someone else', async () => {
     const theirs = ok(await service.createWantsList(someoneElse, { name: 'Theirs' }));
     ok(await service.addWantsItem(someoneElse, { printingId: p1, wantsListId: theirs.id }));
 
     const result = ok(await service.getUserWants(me, { wantsListId: theirs.id }));
     expect(result.items).toEqual([]);
+  });
+});
+
+describe('counts with the card on both lists', () => {
+  beforeEach(async () => {
+    ok(await service.addWantsItem(me, { printingId: p1, quantity: 2, priority: 'high' }));
+    ok(await service.addWantsItem(me, { printingId: p1, quantity: 4, wantsListId: cubeId }));
+  });
+
+  it('counts the card once as a unique want', async () => {
+    expect(ok(await service.countUserWants(me))).toBe(1);
+  });
+
+  it('adds the copies up across lists', async () => {
+    expect(ok(await service.getTotalWantsQuantity(me))).toBe(6);
+  });
+
+  it('reports one unique card and six copies in the stats', async () => {
+    const stats = ok(await service.getWantsStats(me));
+    expect(stats).toMatchObject({ totalUniqueCards: 1, totalCardQuantity: 6, highPriorityUniqueCount: 1 });
   });
 });
 

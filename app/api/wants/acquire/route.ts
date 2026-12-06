@@ -12,7 +12,7 @@ import { wantsService } from '@/lib/services';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { targetBinderId, cards } = body;
+    const { targetBinderId, cards, wantsListId } = body;
 
     if (!targetBinderId) {
       return NextResponse.json(
@@ -42,10 +42,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: authResult.error }, { status: 401 });
     }
 
-    const cardsToAcquire = cards.map((c: { printingId: string; quantity: number }) => ({
-      printingId: c.printingId,
-      quantity: c.quantity,
-    }));
+    // A card may name the list it comes off; else the request's list; else
+    // the service picks the card's only copy, or Main's.
+    const cardsToAcquire = cards.map((c: { printingId: string; quantity: number; wantsListId?: string }) => {
+      const listId = c.wantsListId ?? wantsListId;
+      return {
+        printingId: c.printingId,
+        quantity: c.quantity,
+        ...(typeof listId === 'string' && listId ? { wantsListId: listId } : {}),
+      };
+    });
 
     const result = await wantsService.acquireWantsToBinder(
       authResult.userId,

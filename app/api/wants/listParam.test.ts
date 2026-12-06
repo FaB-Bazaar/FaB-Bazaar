@@ -1,0 +1,155 @@
+/**
+ * Route unit tests: every existing wants endpoint accepts an optional wants
+ * list and hands it to the service; with none given, behaviour is unchanged
+ * (the service falls back to Main / the card's only copy).
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('@/lib/services', () => ({
+  wantsService: {
+    getUserWants: vi.fn(),
+    getTotalWantsQuantity: vi.fn(),
+    getWantsStats: vi.fn(),
+    addWantsItem: vi.fn(),
+    updateWantsItem: vi.fn(),
+    removeWantsItem: vi.fn(),
+    acquireWantsToBinder: vi.fn(),
+  },
+  userService: { findById: vi.fn(), getBasicInfo: vi.fn() },
+}));
+vi.mock('@/lib/auth/multi-auth', () => ({
+  authenticateRequest: vi.fn(),
+  authenticateSession: vi.fn(),
+}));
+vi.mock('@/lib/discord/discord-webhooks', () => ({ DiscordWebhooks: { sendWantsUpdate: vi.fn() } }));
+
+// Import AFTER mocks (vi.mock is hoisted)
+import { GET as wantsGET, POST as wantsPOST } from './route';
+import { POST as addPOST } from './add/route';
+import { POST as removePOST } from './remove/route';
+import { POST as acquirePOST } from './acquire/route';
+import { GET as getGET } from './get/route';
+import { PATCH as itemPATCH, DELETE as itemDELETE } from './[id]/route';
+import { wantsService } from '@/lib/services';
+import { authenticateRequest, authenticateSession } from '@/lib/auth/multi-auth';
+
+const svc = vi.mocked(wantsService);
+
+const req = (url: string, method = 'GET', body?: unknown) =>
+  new Request(`http://localhost${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }) as any;
+
+const item = { display_name: 'Pummel', foiling: 's', tcg_market: 1 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(authenticateRequest).mockResolvedValue({ success: true, userId: 'u1', username: 't' } as any);
+  vi.mocked(authenticateSession).mockResolvedValue({ success: true, userId: 'u1' } as any);
+  svc.getUserWants.mockResolvedValue({ success: true, data: { items: [], total: 0, page: 1, pages: 0 } } as any);
+  svc.getWantsStats.mockResolvedValue({ success: false, error: 'skip' } as any);
+  svc.addWantsItem.mockResolvedValue({ success: true, data: { action: 'created', item } } as any);
+  svc.updateWantsItem.mockResolvedValue({ success: true, data: item } as any);
+  svc.removeWantsItem.mockResolvedValue({ success: true, data: { action: 'removed' } } as any);
+  svc.acquireWantsToBinder.mockResolvedValue({ success: true, data: { summary: {}, results: [] } } as any);
+});
+
+describe('GET /api/wants', () => {
+  it('filters to the list in ?listId', async () => {
+    await wantsGET(req('/api/wants?listId=l1'));
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', { wantsListId: 'l1' }, expect.anything());
+  });
+
+  it('reads every list when no list is given', async () => {
+    await wantsGET(req('/api/wants'));
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', undefined, expect.anything());
+  });
+});
+
+describe('POST /api/wants', () => {
+  it('adds to the list in the body', async () => {
+    await wantsPOST(req('/api/wants', 'POST', { printingId: 'p1', wantsListId: 'l1' }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p1', wantsListId: 'l1' }));
+  });
+});
+
+describe('POST /api/wants/add', () => {
+  it('adds a single printing to the list in the body', async () => {
+    await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1', wantsListId: 'l1' }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p1', wantsListId: 'l1' }));
+  });
+
+  it('adds a batch to the list in the body; a batch item can name its own', async () => {
+    await addPOST(req('/api/wants/add', 'POST', {
+      wantsListId: 'l1',
+      printings: [{ printingId: 'p1' }, { printingId: 'p2', wantsListId: 'l2' }],
+    }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p1', wantsListId: 'l1' }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p2', wantsListId: 'l2' }));
+  });
+
+  it('names no list when none is given', async () => {
+    await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1' }));
+    expect(svc.addWantsItem.mock.calls[0][1].wantsListId).toBeUndefined();
+  });
+});
+
+describe('POST /api/wants/remove', () => {
+  it('removes a single printing from the list in the body', async () => {
+    await removePOST(req('/api/wants/remove', 'POST', { printingId: 'p1', removeAll: true, wantsListId: 'l1' }));
+    expect(svc.removeWantsItem).toHaveBeenCalledWith('u1', 'p1', undefined, 'l1');
+  });
+
+  it('removes a batch from the list in the body; a batch item can name its own', async () => {
+    await removePOST(req('/api/wants/remove', 'POST', {
+      wantsListId: 'l1',
+      printings: [{ printingId: 'p1', quantity: 2 }, { printingId: 'p2', removeAll: true, wantsListId: 'l2' }],
+    }));
+    expect(svc.removeWantsItem).toHaveBeenCalledWith('u1', 'p1', 2, 'l1');
+    expect(svc.removeWantsItem).toHaveBeenCalledWith('u1', 'p2', undefined, 'l2');
+  });
+});
+
+describe('PATCH / DELETE /api/wants/[id]', () => {
+  const params = { params: Promise.resolve({ id: 'p1' }) };
+
+  it('updates the copy on the list in the body', async () => {
+    await itemPATCH(req('/api/wants/p1', 'PATCH', { quantity: 3, wantsListId: 'l1' }), params);
+    expect(svc.updateWantsItem).toHaveBeenCalledWith('u1', 'p1', expect.objectContaining({ quantity: 3 }), 'l1');
+    // the list is where to look, never a field to write
+    expect(svc.updateWantsItem.mock.calls[0][2]).not.toHaveProperty('wantsListId');
+  });
+
+  it('removes the copy on the list in ?listId', async () => {
+    await itemDELETE(req('/api/wants/p1?listId=l1', 'DELETE'), params);
+    expect(svc.removeWantsItem).toHaveBeenCalledWith('u1', 'p1', undefined, 'l1');
+  });
+});
+
+describe('POST /api/wants/acquire', () => {
+  it('passes each card\'s list, falling back to the list in the body', async () => {
+    await acquirePOST(req('/api/wants/acquire', 'POST', {
+      targetBinderId: 'b1',
+      wantsListId: 'l1',
+      cards: [{ printingId: 'p1', quantity: 1 }, { printingId: 'p2', quantity: 2, wantsListId: 'l2' }],
+    }));
+    expect(svc.acquireWantsToBinder).toHaveBeenCalledWith('u1', 'b1', [
+      { printingId: 'p1', quantity: 1, wantsListId: 'l1' },
+      { printingId: 'p2', quantity: 2, wantsListId: 'l2' },
+    ]);
+  });
+
+  it('names no list when none is given', async () => {
+    await acquirePOST(req('/api/wants/acquire', 'POST', { targetBinderId: 'b1', cards: [{ printingId: 'p1', quantity: 1 }] }));
+    expect(svc.acquireWantsToBinder).toHaveBeenCalledWith('u1', 'b1', [{ printingId: 'p1', quantity: 1 }]);
+  });
+});
+
+describe('GET /api/wants/get', () => {
+  it('filters to the list in ?listId', async () => {
+    await getGET(req('/api/wants/get?listId=l1'));
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', expect.objectContaining({ wantsListId: 'l1' }), expect.anything());
+  });
+});

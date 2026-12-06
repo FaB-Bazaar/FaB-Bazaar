@@ -98,8 +98,11 @@ export async function POST(req: NextRequest) {
       quantity = 1,
       priority = "medium",
       notes = "",
-      printings, // Array of { printingId, quantity, priority?, notes? }
+      printings, // Array of { printingId, quantity, priority?, notes?, wantsListId? }
+      wantsListId, // The list to add to; omitted = the user's Main list
     } = body;
+    const listOf = (value: unknown): { wantsListId?: string } =>
+      typeof value === "string" && value ? { wantsListId: value } : {};
 
     // Validate input - must have either single printingId or printings array
     if (
@@ -134,6 +137,7 @@ export async function POST(req: NextRequest) {
         quantity,
         priority,
         notes,
+        ...listOf(wantsListId),
       });
 
       results.push({
@@ -168,6 +172,8 @@ export async function POST(req: NextRequest) {
           quantity: item.quantity || 1,
           priority: item.priority || "medium",
           notes: item.notes,
+          // A batch item may name its own list; else the request's
+          ...listOf(item.wantsListId ?? wantsListId),
         });
 
         results.push({

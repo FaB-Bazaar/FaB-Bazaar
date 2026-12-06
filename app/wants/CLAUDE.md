@@ -21,16 +21,20 @@ page.tsx ──► wantsClient.* ──► /api/wants/* ──► wantsService (
 - Shared page reads via raw `fetch('/api/wants/user/[userId]')` (read-only; no client wrapper needed) and `fetch('/api/users/find?userId=...')` for the display name.
 - Shared page is allowed to render even when the viewer is unauthenticated; `useSession()` only drives `isOwnWantsList` for the title.
 
-## Wants lists (migration 0142 — schema only so far)
+## Wants lists (migration 0142)
 
-Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. Phase 1 added the tables and nothing else — pages, routes and the service still treat a user's wants as one pool.
+Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. The database, service and API are list-aware; the PAGES are not yet (they still show one combined list and have no way to create a second).
 
-- **Every user's existing wants sit in one default list ("Main").** A wants item written WITHOUT `wantsListId` lands in the writer's default list, created on demand by a database trigger — existing writers need no change. Exactly one default list per user (partial unique index).
+- **Main list.** Every user has exactly one default list ("Main"; partial unique index). A wants item written WITHOUT a list lands there — the service resolves it, and a database trigger does the same for any direct insert. Main cannot be deleted or archived.
 - **One printing per LIST**, not per user (`unique_wants_list_printing`). An item's list must belong to the item's user (composite foreign key); deleting a list deletes its items.
-- **Visibility mirrors binders** (`visibility_level` + `allow_in_matching` / `allow_who_wants` / `allow_discord_commands` / `hide_value`), with no `is_public` twin. Nothing enforces these yet. Agreed rule for when it does: a private list counts only for its owner.
-- **Lists add up.** A printing on several of a user's lists is ONE want with the summed quantity and the highest priority. Queries that show someone's wants to another person, or match them against inventory, read `wantsRollup()` (`lib/services/postgres/wants/wants-rollup.ts`) instead of `wants_items` directly — who-wants and both store-match queries do; trade matching and "my wants in this binder" sum in code. A new cross-user wants query starts from the rollup.
+- **Lists add up.** A printing on several of a user's lists is ONE want with the summed quantity and the highest priority. Queries that show someone's wants to another person, or match them against inventory, read `wantsRollup()` (`lib/services/postgres/wants/wants-rollup.ts`) instead of `wants_items` directly — who-wants and both store-match queries do; trade matching and "my wants in this binder" sum in code. A new cross-user wants query starts from the rollup. Priority order lives there too (`PRIORITIES_BY_RANK`: urgent, high, medium, low).
+- **Naming a list is always optional.** Every item endpoint and service method takes an optional list (`wantsListId` in a body, `?listId=` in a query). Without one:
+  - add → Main (even if the card is on another list)
+  - get / update / remove / mark-as-acquired → the card's only copy, or Main's copy when it is on several lists, else highest priority then oldest (`resolveWantRowId`)
+  - read (`getUserWants`, so `/api/wants`, `/api/wants/get`, the shared page) → the combined view: one item per printing, lists added up; `wantsListId` is set only when the card is on exactly one list
+- **List endpoints**: `/api/wants/lists` (GET, POST), `/api/wants/lists/[listId]` (PATCH, DELETE), `/api/wants/lists/[listId]/move` (POST). Renaming keeps the slug so shared links keep working; moving merges into a card already on the target list.
 - **Binder auto-decrement spills across lists**: copies added to a binder come off the highest-priority want first, then the oldest, then the next list; `wantsRemoved[].fromLists` names the lists.
-- **Still single-list**: the service's item methods (`getWantsItem`, add, update, remove, acquire) address a want by (user, printing) and the pages key cards by printing id — both must take a list before the UI can create a second one. List visibility is not enforced yet either.
+- **Not done yet**: list visibility is stored (`visibility_level` + `allow_in_matching` / `allow_who_wants` / `allow_discord_commands` / `hide_value`, mirroring binders, no `is_public` twin) but nothing enforces it and no endpoint sets it. Agreed rule for when it does: a private list counts only for its owner. `lib/client/wants-client.ts` has no list functions yet.
 
 ## Card model (UI shape)
 

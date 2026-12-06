@@ -82,9 +82,16 @@ export async function GET(req: NextRequest) {
 
     // Build filters
     const filters: {
+      wantsListId?: string;
       search?: string;
       priority?: "high" | "medium" | "low";
     } = {};
+
+    // One list when ?listId is given, else every list
+    const listId = url.searchParams.get("listId");
+    if (listId) {
+      filters.wantsListId = listId;
+    }
 
     if (search) {
       filters.search = search;

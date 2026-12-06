@@ -31,8 +31,11 @@ export async function POST(req: NextRequest) {
       printingId,
       quantity = 1,
       removeAll = false, // Flag to remove all copies regardless of quantity
-      printings, // Array of { printingId, quantity, removeAll? }
+      printings, // Array of { printingId, quantity, removeAll?, wantsListId? }
+      wantsListId, // The list to remove from; omitted = the card's only copy, or Main's
     } = body;
+    const listOf = (value: unknown): string | undefined =>
+      typeof value === "string" && value ? value : undefined;
 
     // Validate input - must have either single printingId or printings array
     if (
@@ -61,7 +64,8 @@ export async function POST(req: NextRequest) {
       const result = await wantsService.removeWantsItem(
         authResult.userId,
         printingId,
-        removeAll ? undefined : quantity
+        removeAll ? undefined : quantity,
+        listOf(wantsListId)
       );
 
       results.push({
@@ -87,7 +91,8 @@ export async function POST(req: NextRequest) {
         const result = await wantsService.removeWantsItem(
           authResult.userId,
           item.printingId,
-          item.removeAll ? undefined : item.quantity || 1
+          item.removeAll ? undefined : item.quantity || 1,
+          listOf(item.wantsListId ?? wantsListId)
         );
 
         results.push({

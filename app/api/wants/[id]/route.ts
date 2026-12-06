@@ -50,7 +50,9 @@ export async function PATCH(
         edition: data.edition,
         artVariation: data.artVariation,
         image_url: data.image_url,
-      }
+      },
+      // Which list's copy to change; omitted = the card's only copy, or Main's
+      typeof data.wantsListId === "string" && data.wantsListId ? data.wantsListId : undefined
     );
 
     if (!result.success) {
@@ -113,10 +115,14 @@ export async function DELETE(
       );
     }
 
-    // Remove via service (no quantity = remove completely)
+    // Remove via service (no quantity = remove completely). ?listId picks
+    // which list's copy; omitted = the card's only copy, or Main's.
+    const listId = new URL(request.url).searchParams.get("listId") || undefined;
     const result = await wantsService.removeWantsItem(
       authResult.userId,
-      printingId
+      printingId,
+      undefined,
+      listId
     );
 
     if (!result.success) {
