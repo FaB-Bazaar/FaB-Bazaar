@@ -307,12 +307,24 @@ export class PostgresWantsService implements IWantsService {
 
         for (const acquire of cardsToAcquire) {
           try {
-            // Lock the wants row
-            const [wantsRow] = await tx
-              .select()
+            // Lock the wants row: the named list's copy, else the same
+            // choice as resolveWantRowId (only copy, Main's, then by priority).
+            const wantConditions = [eq(wantsItems.userId, userId), eq(wantsItems.printingId, acquire.printingId)];
+            if (acquire.wantsListId) wantConditions.push(eq(wantsItems.wantsListId, acquire.wantsListId));
+            const [locked] = await tx
+              .select({ row: wantsItems })
               .from(wantsItems)
-              .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, acquire.printingId)))
-              .for('update');
+              .innerJoin(wantsLists, eq(wantsLists.id, wantsItems.wantsListId))
+              .where(and(...wantConditions))
+              .orderBy(
+                desc(wantsLists.isDefault),
+                priorityRankSql(wantsItems.priority),
+                wantsItems.addedAt,
+                wantsItems.id
+              )
+              .limit(1)
+              .for('update', { of: wantsItems });
+            const wantsRow = locked?.row;
 
             if (!wantsRow) {
               failed++;

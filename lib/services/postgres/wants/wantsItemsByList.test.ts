@@ -173,3 +173,51 @@ describe('getUserWants', () => {
     expect(result.items).toEqual([]);
   });
 });
+
+describe('acquireWantsToBinder', () => {
+  let binderId: string;
+
+  const inBinder = async () => {
+    const { inventoryItems } = await import('@/lib/postgres/schema');
+    const rows = await db
+      .select({ quantity: inventoryItems.quantity })
+      .from(inventoryItems)
+      .where(and(eq(inventoryItems.binderId, binderId), eq(inventoryItems.printingId, p1)));
+    return rows.reduce((n, r) => n + r.quantity, 0);
+  };
+
+  beforeEach(async () => {
+    const { binders } = await import('@/lib/postgres/schema');
+    binderId = crypto.randomUUID();
+    await db.insert(binders).values({ id: binderId, userId: me, name: `Binder ${binderId}` });
+    ok(await service.addWantsItem(me, { printingId: p1, quantity: 2 }));
+    ok(await service.addWantsItem(me, { printingId: p1, quantity: 4, wantsListId: cubeId }));
+  });
+
+  it('takes the card off the named list only', async () => {
+    const result = ok(await service.acquireWantsToBinder(me, binderId, [
+      { printingId: p1, quantity: 3, wantsListId: cubeId },
+    ]));
+
+    expect(result.results[0]).toMatchObject({ success: true, quantity: 3, remainingWanted: 1 });
+    expect(await quantities()).toEqual({ Main: 2, Cube: 1 });
+    expect(await inBinder()).toBe(3);
+  });
+
+  it('takes the card off Main when no list is named', async () => {
+    ok(await service.acquireWantsToBinder(me, binderId, [{ printingId: p1, quantity: 2 }]));
+
+    expect(await quantities()).toEqual({ Cube: 4 });
+    expect(await inBinder()).toBe(2);
+  });
+
+  it('never acquires more than the chosen list wants', async () => {
+    const result = ok(await service.acquireWantsToBinder(me, binderId, [
+      { printingId: p1, quantity: 10, wantsListId: cubeId },
+    ]));
+
+    expect(result.results[0]).toMatchObject({ quantity: 4, remainingWanted: 0 });
+    expect(await quantities()).toEqual({ Main: 2 });
+    expect(await inBinder()).toBe(4);
+  });
+});

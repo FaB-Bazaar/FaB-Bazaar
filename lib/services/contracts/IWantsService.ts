@@ -207,6 +207,8 @@ export interface RemoveWantsResultDTO {
 export interface AcquireCardInputDTO {
   printingId: string;
   quantity: number;
+  /** The list to take the card off. Omitted = the card's only copy, or Main's. */
+  wantsListId?: string;
 }
 
 /**
