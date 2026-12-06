@@ -34,7 +34,6 @@ import {
 export interface WantsListTab {
   id: string;
   name: string;
-  slug: string;
   isDefault: boolean;
   /** Distinct cards on the list. */
   itemCount: number;
@@ -132,7 +131,6 @@ export function WantsListSwitcher({
                 role="tab"
                 aria-selected={selected}
                 data-testid="wants-list-tab"
-                data-slug={list.slug}
                 onClick={() => onSelect(list)}
                 className={`flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-base border-t-[3px] transition-colors ${FOCUS} ${
                   selected

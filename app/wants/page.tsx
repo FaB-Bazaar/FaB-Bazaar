@@ -62,8 +62,8 @@ export default function NewWantsPage() {
   const cookieBannerInset = useCookieBannerInset();
   const isMobile = useIsMobile();
 
-  // The page works on ONE wants list at a time: the one named by ?list=<slug>,
-  // else Main. `activeListId` stays null only if the lists could not be
+  // The page works on ONE wants list at a time: the one whose ID is in
+  // ?list=<id> (addressed by ID like binders, never by name), else Main. `activeListId` stays null only if the lists could not be
   // loaded, in which case the page falls back to the combined view.
   const [lists, setLists] = useState<WantsListTab[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
@@ -84,10 +84,10 @@ export default function NewWantsPage() {
   }, []);
 
   const loadListsThenWants = async () => {
-    const slug = new URLSearchParams(window.location.search).get('list');
+    const listIdInUrl = new URLSearchParams(window.location.search).get('list');
     const listsResult = await wantsClient.getWantsLists();
     const loaded: WantsListTab[] = listsResult.success && Array.isArray(listsResult.data) ? listsResult.data : [];
-    const active = pickActiveList(loaded, slug);
+    const active = pickActiveList(loaded, listIdInUrl);
     setLists(loaded);
     setActiveListId(active?.id ?? null);
     await fetchWantsList(active?.id);
@@ -169,7 +169,7 @@ export default function NewWantsPage() {
     setActiveListId(list.id);
     setSelectedForAcquire([]);
     clearAllFilters();
-    // Main keeps the plain /wants address; other lists are named in it
+    // Main keeps the plain /wants address; other lists are addressed by ID
     window.history.replaceState(null, '', wantsPageHref(list));
     await fetchWantsList(list.id);
   };
