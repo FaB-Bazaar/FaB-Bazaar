@@ -1,5 +1,5 @@
 // app/discord-v2/commands/cardActions.js
-import { userService, binderService } from '@/lib/services';
+import { userService, binderService, wantsService } from '@/lib/services';
 import { createErrorResponse, createUpdateResponse, createSuccessResponse, createComponentResponse } from '../responses.js';
 import { RARITY_MAP, FOILING_MAP, EDITION_MAP } from '../utils.js';
 import { getSetMetadata } from '@/lib/fab-constants/sets';
@@ -323,15 +323,70 @@ export async function addPrintingToBinder(userId, binderId, printingId, cardName
 }
 
 
+/** custom_id prefix of the "which wants list?" select: `<prefix>:<printingId>`. */
+export const WANTS_LIST_SELECT_ACTION = 'select_wants_list';
+
 /**
- * Add a specific printing to wants list
+ * The Discord user's wants lists (Main first), or null when they cannot be
+ * loaded — callers then fall back to the default list rather than fail.
+ * @param {string} discordId
+ * @returns {Promise<Array<{id: string, name: string, itemCount?: number}> | null>}
+ */
+async function loadWantsListsFor(discordId) {
+  try {
+    const userResult = await userService.findByDiscordId(discordId);
+    if (!userResult.success || !userResult.data) return null;
+    const listsResult = await wantsService.listWantsLists(String(userResult.data._id));
+    return listsResult.success ? listsResult.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Add a specific printing to a wants list.
+ *
+ * One list: added straight away. Several lists and none picked yet: the bot
+ * asks which one (a select menu) and this is called again with `wantsListId`.
  * @param {string} userId - Discord user ID
  * @param {string} printingId - Printing ID to add
  * @param {string} cardName - Card display name
+ * @param {string} [wantsListId] - The list picked in the "which list?" menu
  * @returns {NextResponse} Discord interaction response
  */
-export async function addPrintingToWants(userId, printingId, cardName) {
+export async function addPrintingToWants(userId, printingId, cardName, wantsListId) {
   try {
+    const lists = await loadWantsListsFor(userId);
+
+    let targetList = null;
+    if (wantsListId) {
+      targetList = lists?.find((list) => list.id === wantsListId) ?? null;
+      if (!targetList) {
+        return createErrorResponse('That wants list is no longer available. Try adding the card again.', true);
+      }
+    } else if (lists && lists.length > 1) {
+      const listMenu = {
+        type: 1, // Action row
+        components: [
+          {
+            type: 3, // String select menu
+            // The card name is not carried here (custom_id is capped at 100
+            // chars); it is read back from this message's text.
+            custom_id: `${WANTS_LIST_SELECT_ACTION}:${printingId}`,
+            placeholder: 'Choose which wants list',
+            min_values: 1,
+            max_values: 1,
+            options: lists.slice(0, 25).map((list) => ({
+              label: String(list.name).slice(0, 100),
+              value: list.id,
+              description: `${list.itemCount ?? 0} card${list.itemCount === 1 ? '' : 's'}`,
+            })),
+          },
+        ],
+      };
+      return createUpdateResponse(`**${cardName}** - Choose which wants list to add it to:`, [listMenu]);
+    }
+
     const addUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/wants/add`;
     const addResponse = await fetch(addUrl, {
       method: 'POST',
@@ -345,7 +400,8 @@ export async function addPrintingToWants(userId, printingId, cardName) {
           printingId: printingId,
           quantity: 1,
           priority: 'medium'
-        }]
+        }],
+        ...(targetList ? { wantsListId: targetList.id } : {}),
       })
     });
     
@@ -353,7 +409,9 @@ export async function addPrintingToWants(userId, printingId, cardName) {
     
     if (addData.success) {
       return createUpdateResponse(
-        `✅ **${cardName}** added to your wants list!`,
+        targetList
+          ? `✅ **${cardName}** added to your **${targetList.name}** wants list!`
+          : `✅ **${cardName}** added to your wants list!`,
         []
       );
     } else {

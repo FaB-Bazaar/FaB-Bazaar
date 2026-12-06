@@ -351,6 +351,19 @@ async function handleMessageComponent(body) {
       return await addPrintingToWants(userId, selectedPrintingId, cardName);
     }
     
+    // "Which wants list?" — shown by addPrintingToWants to someone with
+    // several lists. custom_id: select_wants_list:<printingId>; the card name
+    // comes from the menu message's own text ("**Name** - Choose which …").
+    if (action === 'select_wants_list') {
+      const [_, printingId] = customId.split(':');
+      const selectedListId = body.data.values[0];
+      const userId = body.member?.user?.id || body.user?.id;
+      const cardName = body.message?.content?.match(/^\*\*(.+?)\*\*/)?.[1] || 'Card';
+
+      const { addPrintingToWants } = await import('./commands.js');
+      return await addPrintingToWants(userId, printingId, cardName, selectedListId);
+    }
+
     if (action === 'select_printing_for_add') {
         // ...
       const [_, binderId, encodedCardName] = customId.split(':');
