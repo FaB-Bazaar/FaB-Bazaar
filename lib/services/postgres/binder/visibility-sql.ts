@@ -22,7 +22,7 @@ export function binderOpenToSql(purpose: BinderAccessPurpose): SQL {
     case 'matching':
       return eq(binders.allowInMatching, true);
     case 'discord':
-      return eq(binders.allowDiscordCommands, true);
+      return and(viewable, eq(binders.allowDiscordCommands, true))!;
   }
 }
 
@@ -40,6 +40,6 @@ export function binderOpenToRawSql(purpose: BinderAccessPurpose, alias: string):
     case 'matching':
       return sql.raw(`${alias}.allow_in_matching = true`);
     case 'discord':
-      return sql.raw(`${alias}.allow_discord_commands = true`);
+      return sql.raw(`(${viewable} AND ${alias}.allow_discord_commands = true)`);
   }
 }

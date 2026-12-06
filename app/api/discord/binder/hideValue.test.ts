@@ -106,3 +106,24 @@ describe('GET /api/discord/binder (list) — hideValue', () => {
     expect(data.binders[0].totalValue).toBe(5000);
   });
 });
+
+describe('GET /api/discord/binder (list) — private binders', () => {
+  const privateRow = () =>
+    binderRow({ isPublic: false, visibility: { level: 'private', allowDiscordCommands: true } });
+
+  it('leaves a private binder out for other people, even with Discord commands on', async () => {
+    mockGetWithStats.mockResolvedValue({ success: true, data: [privateRow()] } as any);
+
+    const { data } = await listBinders(true);
+
+    expect(data.binders).toEqual([]);
+  });
+
+  it('still lists a private binder for its owner', async () => {
+    mockGetWithStats.mockResolvedValue({ success: true, data: [privateRow()] } as any);
+
+    const { data } = await listBinders(false);
+
+    expect(data.binders).toHaveLength(1);
+  });
+});

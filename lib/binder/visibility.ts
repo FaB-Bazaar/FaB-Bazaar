@@ -52,7 +52,8 @@ export function resolveVisibilityLevel(binder: BinderVisibilityInput): BinderVis
  * - whoHas:   viewable AND allowWhoHas (it names the owner to strangers)
  * - matching: allowInMatching alone — a hidden binder can still produce trade
  *             matches; the trade page shows them without a link
- * - discord:  allowDiscordCommands alone
+ * - discord:  viewable AND allowDiscordCommands (a private binder is shown
+ *             through Discord to its owner only)
  */
 export function canAccessBinder(
   binder: BinderVisibilityInput,
@@ -70,7 +71,7 @@ export function canAccessBinder(
     case 'matching':
       return binder.visibility?.allowInMatching === true;
     case 'discord':
-      return binder.visibility?.allowDiscordCommands === true;
+      return viewable && binder.visibility?.allowDiscordCommands === true;
   }
 }
 

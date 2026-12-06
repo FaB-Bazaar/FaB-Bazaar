@@ -83,9 +83,17 @@ describe('canAccessBinder', () => {
     expect(canAccessBinder(binder('public', { allowInMatching: false }), 'matching', OTHER)).toBe(false);
   });
 
-  it('discord: follows the flag alone', () => {
+  it('discord: needs a viewable level AND the flag', () => {
     expect(canAccessBinder(binder('public', { allowDiscordCommands: true }), 'discord', OTHER)).toBe(true);
+    expect(canAccessBinder(binder('unlisted', { allowDiscordCommands: true }), 'discord', OTHER)).toBe(true);
     expect(canAccessBinder(binder('public', { allowDiscordCommands: false }), 'discord', OTHER)).toBe(false);
+  });
+
+  it('discord: a private binder is shown to its owner only, even with the flag on', () => {
+    const b = binder('private', { allowDiscordCommands: true });
+    expect(canAccessBinder(b, 'discord', OTHER)).toBe(false);
+    expect(canAccessBinder(b, 'discord', undefined)).toBe(false);
+    expect(canAccessBinder(b, 'discord', OWNER)).toBe(true);
   });
 
   it('a missing flag counts as off for others', () => {
