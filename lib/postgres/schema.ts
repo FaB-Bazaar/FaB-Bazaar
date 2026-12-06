@@ -759,11 +759,52 @@ export const inventoryOperations = pgTable('inventory_operations', {
 // WANTS ITEMS (User's want list)
 // ============================================================================
 
+// A user's named wants lists (migration 0142) — to wants_items what binders
+// are to inventory_items. Visibility mirrors binders (lib/binder/visibility.ts):
+// the level is the single source of truth, there is no is_public twin.
+export const wantsLists = pgTable('wants_lists', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+
+  name: text('name').notNull(),
+  slug: text('slug').notNull(),
+  description: text('description'),
+
+  // Exactly one per user (partial unique index). Wants written without a list
+  // land here; the database creates it on demand ("Main").
+  isDefault: boolean('is_default').default(false).notNull(),
+
+  visibilityLevel: visibilityLevelEnum('visibility_level').default('public').notNull(),
+  allowInMatching: boolean('allow_in_matching').default(true).notNull(),
+  allowWhoWants: boolean('allow_who_wants').default(true).notNull(),
+  allowDiscordCommands: boolean('allow_discord_commands').default(true).notNull(),
+  hideValue: boolean('hide_value').default(false).notNull(),
+
+  pinnedInNav: boolean('pinned_in_nav').default(false).notNull(),
+  archived: boolean('archived').default(false).notNull(),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index('idx_wants_lists_user_id').on(table.userId),
+  uniqueUserSlug: uniqueIndex('unique_wants_lists_user_slug').on(table.userId, table.slug),
+  uniqueUserDefault: uniqueIndex('unique_wants_lists_user_default').on(table.userId).where(sql`${table.isDefault}`),
+  uniqueIdUser: uniqueIndex('unique_wants_lists_id_user').on(table.id, table.userId),
+}));
+
 export const wantsItems = pgTable('wants_items', {
   id: text('id').primaryKey(),
 
   // Foreign keys (NO denormalized data!)
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  // The list this want is on. NOT NULL in the database; optional on insert
+  // because a BEFORE INSERT trigger fills in the user's default list when it
+  // is omitted (the SQL default below only makes the column optional here).
+  // A composite foreign key also requires the list to belong to userId.
+  wantsListId: text('wants_list_id')
+    .notNull()
+    .default(sql`NULL`)
+    .references(() => wantsLists.id, { onDelete: 'cascade' }),
   printingId: text('printing_id').notNull().references(() => printings.printingId),
 
   // Wants-specific fields ONLY
@@ -779,7 +820,7 @@ export const wantsItems = pgTable('wants_items', {
   userIdIdx: index('idx_wants_user_id').on(table.userId),
   printingIdIdx: index('idx_wants_printing_id').on(table.printingId),
   priorityIdx: index('idx_wants_priority').on(table.priority),
-  uniqueUserPrinting: uniqueIndex('unique_wants_user_printing').on(table.userId, table.printingId),
+  uniqueListPrinting: uniqueIndex('unique_wants_list_printing').on(table.wantsListId, table.printingId),
 }));
 
 // ============================================================================

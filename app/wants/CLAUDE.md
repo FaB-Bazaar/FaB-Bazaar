@@ -21,6 +21,15 @@ page.tsx ──► wantsClient.* ──► /api/wants/* ──► wantsService (
 - Shared page reads via raw `fetch('/api/wants/user/[userId]')` (read-only; no client wrapper needed) and `fetch('/api/users/find?userId=...')` for the display name.
 - Shared page is allowed to render even when the viewer is unauthenticated; `useSession()` only drives `isOwnWantsList` for the title.
 
+## Wants lists (migration 0142 — schema only so far)
+
+Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. Phase 1 added the tables and nothing else — pages, routes and the service still treat a user's wants as one pool.
+
+- **Every user's existing wants sit in one default list ("Main").** A wants item written WITHOUT `wantsListId` lands in the writer's default list, created on demand by a database trigger — existing writers need no change. Exactly one default list per user (partial unique index).
+- **One printing per LIST**, not per user (`unique_wants_list_printing`). An item's list must belong to the item's user (composite foreign key); deleting a list deletes its items.
+- **Visibility mirrors binders** (`visibility_level` + `allow_in_matching` / `allow_who_wants` / `allow_discord_commands` / `hide_value`), with no `is_public` twin. Nothing enforces these yet. Agreed rule for when it does: a private list counts only for its owner.
+- **Before anyone can create a second list**, the cross-list reads must aggregate: `matchHolderToWanter`, `getWantedItemsInBinder`, `getStoreTradeMatches` (a `LIMIT 1` subquery), `whoWants`, and the binder auto-decrement all assume one row per (user, printing).
+
 ## Card model (UI shape)
 
 Cards in state look like:
