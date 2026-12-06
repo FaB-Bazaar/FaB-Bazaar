@@ -32,7 +32,7 @@ export async function fetchTradeData(
     currentUserWantsResult
   ] = await Promise.all([
     // Target user's wants - what they're looking for
-    wantsService.getAllWantsForUser(targetUserId),
+    wantsService.getAllWantsForUser(targetUserId, currentUserId),
 
     // Current user's tradeable inventory
     inventoryService.getTradeableItems(currentUserId),
@@ -41,7 +41,7 @@ export async function fetchTradeData(
     inventoryService.getTradeableItems(targetUserId),
 
     // Current user's wants - what they're looking for
-    wantsService.getAllWantsForUser(currentUserId)
+    wantsService.getAllWantsForUser(currentUserId, currentUserId)
   ]);
 
   // Handle errors from service calls

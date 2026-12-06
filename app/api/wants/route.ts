@@ -28,9 +28,10 @@ export async function GET(request: NextRequest) {
     const userId = targetUserId || authResult.userId;
 
     // Count mode - just return total quantity
-    // NOTE: Count mode is available for any user since wants lists are always public
+    // NOTE: Count mode is available for any user; only lists the viewer may see count
     if (countParam === "true") {
-      const countResult = await wantsService.getTotalWantsQuantity(userId);
+      // Counted as the signed-in viewer: another user's private lists never count
+      const countResult = await wantsService.getTotalWantsQuantity(userId, authResult.userId);
       if (!countResult.success) {
         return NextResponse.json(
           { success: false, error: countResult.error },
@@ -42,7 +43,12 @@ export async function GET(request: NextRequest) {
 
     // Get wants via service — one list when ?listId is given, else every list
     const listId = searchParams.get("listId");
-    const wantsResult = await wantsService.getUserWants(userId, listId ? { wantsListId: listId } : undefined, {
+    // Read as the signed-in viewer: the owner sees all their lists, anyone
+    // else only the viewable ones.
+    const wantsResult = await wantsService.getUserWants(userId, {
+      ...(listId ? { wantsListId: listId } : {}),
+      viewerId: authResult.userId,
+    }, {
       limit: 1000,
       sort: { addedAt: -1 },
     });

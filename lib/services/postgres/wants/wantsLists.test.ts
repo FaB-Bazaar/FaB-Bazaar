@@ -197,3 +197,55 @@ describe('moveWantsItems', () => {
     expect(await itemsIn(main.id)).toHaveLength(1);
   });
 });
+
+describe('list visibility settings', () => {
+  it('creates a list with the chosen visibility', async () => {
+    const list = ok(await service.createWantsList(me, {
+      name: 'Buy list',
+      visibility: { level: 'private', allowInMatching: false, allowWhoWants: false, allowDiscordCommands: false },
+      hideValue: true,
+    }));
+    expect(list.visibility).toEqual({
+      level: 'private', allowInMatching: false, allowWhoWants: false, allowDiscordCommands: false,
+    });
+    expect(list.hideValue).toBe(true);
+  });
+
+  it('creates a list public and fully open by default', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Cube' }));
+    expect(list.visibility).toEqual({
+      level: 'public', allowInMatching: true, allowWhoWants: true, allowDiscordCommands: true,
+    });
+    expect(list.hideValue).toBe(false);
+  });
+
+  it('changes only the settings that were sent', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Cube' }));
+
+    const updated = ok(await service.updateWantsList(list.id, me, {
+      visibility: { level: 'unlisted', allowWhoWants: false },
+      hideValue: true,
+    }));
+
+    expect(updated.visibility).toEqual({
+      level: 'unlisted', allowInMatching: true, allowWhoWants: false, allowDiscordCommands: true,
+    });
+    expect(updated.hideValue).toBe(true);
+    expect(updated.name).toBe('Cube');
+  });
+
+  it('lets the Main list be made private', async () => {
+    const [main] = ok(await service.listWantsLists(me));
+    const updated = ok(await service.updateWantsList(main.id, me, { visibility: { level: 'private' } }));
+    expect(updated.visibility.level).toBe('private');
+    expect(updated.isDefault).toBe(true);
+  });
+
+  it('refuses a level that is not public, unlisted or private', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Cube' }));
+    const r = await service.updateWantsList(list.id, me, { visibility: { level: 'friends' as any } });
+    expect(r.success).toBe(false);
+    const created = await service.createWantsList(me, { name: 'Other', visibility: { level: 'nonsense' as any } });
+    expect(created.success).toBe(false);
+  });
+});

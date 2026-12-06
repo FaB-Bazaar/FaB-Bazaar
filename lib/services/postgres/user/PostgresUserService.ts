@@ -7,7 +7,8 @@
 
 import { eq, and, or, sql, inArray, desc } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
-import { users, binders, wantsItems, metafyCommunities } from '@/lib/postgres/schema';
+import { users, binders, wantsItems, wantsLists, metafyCommunities } from '@/lib/postgres/schema';
+import { wantsListOpenToSql } from '../wants/wants-list-visibility-sql';
 import { encryptMetafyTokens } from '@/lib/metafy/tokens';
 import { decryptAddress, encryptAddress } from '@/lib/encryption';
 import crypto from 'crypto';
@@ -602,10 +603,12 @@ export class PostgresUserService implements IUserService {
         }
       });
 
-      // Count wants items
+      // Count wanted cards for a PUBLIC profile: only lists other people may
+      // see, and a card on several lists once.
       const [wantsResult] = await db
-        .select({ count: sql<number>`COUNT(*)::int` })
+        .select({ count: sql<number>`COUNT(DISTINCT ${wantsItems.printingId})::int` })
         .from(wantsItems)
+        .innerJoin(wantsLists, and(eq(wantsLists.id, wantsItems.wantsListId), wantsListOpenToSql('view')))
         .where(eq(wantsItems.userId, user.id));
 
       return {

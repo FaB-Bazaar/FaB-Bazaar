@@ -107,9 +107,15 @@ export interface WantsListDTO {
   updatedAt: Date;
 }
 
+/** A visibility change: any subset of the level and the per-use switches. */
+export type WantsListVisibilityChange = Partial<WantsListDTO['visibility']>;
+
 export interface CreateWantsListDTO {
   name: string;
   description?: string;
+  /** Omitted = public and fully open. */
+  visibility?: WantsListVisibilityChange;
+  hideValue?: boolean;
 }
 
 export interface UpdateWantsListDTO {
@@ -117,6 +123,9 @@ export interface UpdateWantsListDTO {
   description?: string;
   pinnedInNav?: boolean;
   archived?: boolean;
+  /** Only the settings sent are changed. */
+  visibility?: WantsListVisibilityChange;
+  hideValue?: boolean;
 }
 
 export interface MoveWantsItemsResultDTO {
@@ -154,8 +163,16 @@ export interface UpdateWantsItemDTO {
  * Filters for querying wants items
  */
 export interface WantsFilters {
-  /** Only this list's cards. Omitted = every list's cards. */
+  /** Only this list's cards. Omitted = every list's cards, added up. */
   wantsListId?: string;
+  /**
+   * WHO is looking. Pass the caller's user id. When it is the owner, every
+   * list counts. Omitted or anyone else: only lists open to `purpose` count —
+   * a private list counts only for its owner.
+   */
+  viewerId?: string;
+  /** What a non-owner is reading the wants for. Default 'view'. */
+  purpose?: 'view' | 'whoWants' | 'matching' | 'discord';
   search?: string;
   priority?: 'high' | 'medium' | 'low';
   set?: string;
@@ -586,7 +603,7 @@ export interface IWantsService {
    * @param userId - User's ID
    * @returns Total count
    */
-  countUserWants(userId: string): AsyncResult<number>;
+  countUserWants(userId: string, viewerId?: string): AsyncResult<number>;
 
   /**
    * Get total quantity of all wants items for a user
@@ -597,7 +614,7 @@ export interface IWantsService {
    * @param userId - User's ID
    * @returns Total quantity (sum of all item quantities)
    */
-  getTotalWantsQuantity(userId: string): AsyncResult<number>;
+  getTotalWantsQuantity(userId: string, viewerId?: string): AsyncResult<number>;
 
   /**
    * Get wants list statistics for a user
@@ -729,7 +746,9 @@ export interface IWantsService {
    * @returns Array of wants items
    */
   getAllWantsForUser(
-    userId: string
+    userId: string,
+    /** Who is looking; when not the owner, only lists open to matching count. */
+    viewerId?: string
   ): AsyncResult<WantsItemDTO[]>;
 
   // ====================================

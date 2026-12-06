@@ -126,6 +126,54 @@ describe('PATCH /api/wants/lists/[listId]', () => {
   });
 });
 
+describe('visibility settings through the API', () => {
+  it('PATCH passes a visibility change and hideValue to the service', async () => {
+    mockUpdate.mockResolvedValue({ success: true, data: LIST } as any);
+
+    await PATCH(
+      req('/api/wants/lists/l1', 'PATCH', {
+        visibility: { level: 'private', allowInMatching: false, junk: true },
+        hideValue: true,
+      }),
+      params('l1')
+    );
+
+    expect(mockUpdate).toHaveBeenCalledWith('l1', 'u1', {
+      visibility: { level: 'private', allowInMatching: false },
+      hideValue: true,
+    });
+  });
+
+  it('PATCH 400s on a level that is not public, unlisted or private', async () => {
+    const res = await PATCH(req('/api/wants/lists/l1', 'PATCH', { visibility: { level: 'friends' } }), params('l1'));
+    expect(res.status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('POST creates a list with the chosen visibility', async () => {
+    mockCreate.mockResolvedValue({ success: true, data: LIST } as any);
+
+    await POST(req('/api/wants/lists', 'POST', {
+      name: 'Buy list',
+      visibility: { level: 'private', allowWhoWants: false },
+      hideValue: true,
+    }));
+
+    expect(mockCreate).toHaveBeenCalledWith('u1', {
+      name: 'Buy list',
+      description: undefined,
+      visibility: { level: 'private', allowWhoWants: false },
+      hideValue: true,
+    });
+  });
+
+  it('POST 400s on a bad level', async () => {
+    const res = await POST(req('/api/wants/lists', 'POST', { name: 'X', visibility: { level: 'friends' } }));
+    expect(res.status).toBe(400);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe('DELETE /api/wants/lists/[listId]', () => {
   it('deletes the caller\'s list', async () => {
     mockDelete.mockResolvedValue({ success: true, data: true } as any);

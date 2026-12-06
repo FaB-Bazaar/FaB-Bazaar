@@ -83,9 +83,13 @@ export async function GET(req: NextRequest) {
     // Build filters
     const filters: {
       wantsListId?: string;
+      viewerId?: string;
       search?: string;
       priority?: "high" | "medium" | "low";
-    } = {};
+    } = {
+      // The caller's own wants: every list of theirs counts, private included
+      viewerId: authResult.userId,
+    };
 
     // One list when ?listId is given, else every list
     const listId = url.searchParams.get("listId");

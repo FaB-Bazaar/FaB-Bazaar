@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   const currentUserId = authResult.userId;
 
   const [wantsResult, tradeableResult] = await Promise.all([
-    wantsService.getAllWantsForUser(currentUserId),
+    wantsService.getAllWantsForUser(currentUserId, currentUserId),
     inventoryService.getTradeableItems(targetUserId),
   ]);
 

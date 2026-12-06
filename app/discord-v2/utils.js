@@ -185,8 +185,9 @@ export async function getTradeMatches(discordId1, discordId2) {
   const [binders1Result, binders2Result, wants1Result, wants2Result] = await Promise.all([
     binderService.getUserBindersWithStats(user1._id),
     binderService.getUserBindersWithStats(user2._id),
-    wantsService.getUserWants(user1._id, {}, { limit: 10000 }),
-    wantsService.getUserWants(user2._id, {}, { limit: 10000 })
+    // Shown in Discord: only lists open to Discord commands count
+    wantsService.getUserWants(user1._id, { purpose: 'discord' }, { limit: 10000 }),
+    wantsService.getUserWants(user2._id, { purpose: 'discord' }, { limit: 10000 })
   ]);
 
   const binders1 = binders1Result.success ? binders1Result.data : [];

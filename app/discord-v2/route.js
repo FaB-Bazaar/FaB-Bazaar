@@ -380,7 +380,7 @@ async function handleMessageComponent(body) {
         const user = userResult.data;
 
         // Fetch wants list via API endpoint
-        const apiUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/wants/user/${user._id.toString()}`;
+        const apiUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/wants/user/${user._id.toString()}?purpose=discord`;
         const response = await fetch(apiUrl);
         const data = await response.json();
 

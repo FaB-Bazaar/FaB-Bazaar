@@ -1,6 +1,7 @@
 // Shared by the wants-list routes: auth + mapping a service failure to a status.
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
+import { normalizeWantsListVisibility, type WantsListVisibility } from '@/lib/wants/list-visibility';
 
 /**
  * The signed-in caller's user id, or a 401 response. OAuth is allowed because
@@ -21,6 +22,21 @@ export async function requireUser(
 export function listFailure(error: string): NextResponse {
   const status = /not found|access denied/i.test(error) ? 404 : 400;
   return NextResponse.json({ success: false, error }, { status });
+}
+
+/**
+ * The visibility part of a request body, validated by the shared rules.
+ * `value` is undefined when the body has none.
+ */
+export function readVisibility(
+  body: Record<string, unknown>
+): { ok: true; value?: Partial<WantsListVisibility> } | { ok: false; response: NextResponse } {
+  if (!body.visibility || typeof body.visibility !== 'object') return { ok: true };
+  const normalized = normalizeWantsListVisibility(body.visibility as Record<string, unknown>);
+  if (!normalized.ok) {
+    return { ok: false, response: NextResponse.json({ success: false, error: normalized.error }, { status: 400 }) };
+  }
+  return { ok: true, value: normalized.value };
 }
 
 export async function readJson(request: NextRequest): Promise<Record<string, unknown>> {

@@ -244,7 +244,7 @@ export async function handlePublicWants(targetDiscordId, body) {
     // Fetch wants list via API endpoint
     let wantsList;
     try {
-      const apiUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/wants/user/${user._id.toString()}`;
+      const apiUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/wants/user/${user._id.toString()}?purpose=discord`;
       console.log('[Discord V2] Public wants - Fetching from API:', apiUrl);
 
       const response = await fetch(apiUrl);

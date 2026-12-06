@@ -288,7 +288,7 @@ export async function getVolzarSuggestedPrompts(userId: string): Promise<Suggest
     const [binders, decks, wants, recent, userRow] = await Promise.allSettled([
       binderService.getUserBindersWithStats(userId),
       deckService.listUserDecksBasic(userId),
-      wantsService.getTotalWantsQuantity(userId),
+      wantsService.getTotalWantsQuantity(userId, userId),
       gameResultsService.getRecentGameResultsForUser(userId, RECENT_GAMES_LOOKBACK),
       userService.getBasicInfo(userId),
     ]);

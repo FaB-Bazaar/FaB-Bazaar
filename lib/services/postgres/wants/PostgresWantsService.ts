@@ -43,9 +43,23 @@ import type {
 } from '@/lib/services/contracts/IWantsService';
 import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/common';
 import { wantsRollup, priorityRank, priorityRankSql } from './wants-rollup';
+import { wantsListOpenToSql } from './wants-list-visibility-sql';
+import { normalizeWantsListVisibility, type WantsListPurpose } from '@/lib/wants/list-visibility';
 import { v4 as uuidv4 } from 'uuid';
 
 export class PostgresWantsService implements IWantsService {
+  /**
+   * Condition on `wants_items`: the row sits on a list that `viewerId` may use
+   * for `purpose`. Undefined for the owner (every list counts).
+   */
+  private listsOpenTo(ownerId: string, viewerId: string | undefined, purpose: WantsListPurpose = 'view') {
+    if (viewerId && viewerId === ownerId) return undefined;
+    return inArray(
+      wantsItems.wantsListId,
+      db.select({ id: wantsLists.id }).from(wantsLists).where(wantsListOpenToSql(purpose))
+    );
+  }
+
   /**
    * The wants row an item operation targets.
    *
@@ -479,12 +493,20 @@ export class PostgresWantsService implements IWantsService {
       // their lists — a card on several lists is ONE item (summed quantity,
       // highest priority), which is what every caller that does not name a
       // list wants to show.
-      const wants = filters?.wantsListId ? wantsItems : wantsRollup({ alias: 'wants_view' });
+      //
+      // Who is looking decides WHICH lists: the owner sees all of theirs;
+      // anyone else only the lists open to their purpose.
+      const isOwner = !!filters?.viewerId && filters.viewerId === userId;
+      const openTo: WantsListPurpose | undefined = isOwner ? undefined : filters?.purpose ?? 'view';
+
+      const wants = filters?.wantsListId ? wantsItems : wantsRollup({ alias: 'wants_view', openTo });
 
       const conditions = [eq(wants.userId, userId)];
 
       if (filters?.wantsListId) {
         conditions.push(eq(wantsItems.wantsListId, filters.wantsListId));
+        const open = this.listsOpenTo(userId, filters.viewerId, openTo);
+        if (open) conditions.push(open);
       }
 
       // Apply filters
@@ -556,13 +578,13 @@ export class PostgresWantsService implements IWantsService {
   /**
    * Count total wants items for a user
    */
-  async countUserWants(userId: string): AsyncResult<number> {
+  async countUserWants(userId: string, viewerId?: string): AsyncResult<number> {
     try {
       const [result] = await db
         // A printing on several lists is one want
         .select({ count: sql<number>`count(DISTINCT ${wantsItems.printingId})::int` })
         .from(wantsItems)
-        .where(eq(wantsItems.userId, userId));
+        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId)));
 
       return { success: true, data: result?.count || 0 };
     } catch (error) {
@@ -576,12 +598,12 @@ export class PostgresWantsService implements IWantsService {
   /**
    * Get total quantity of all wants items for a user
    */
-  async getTotalWantsQuantity(userId: string): AsyncResult<number> {
+  async getTotalWantsQuantity(userId: string, viewerId?: string): AsyncResult<number> {
     try {
       const [result] = await db
         .select({ total: sql<number>`sum(${wantsItems.quantity})::int` })
         .from(wantsItems)
-        .where(eq(wantsItems.userId, userId));
+        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId)));
 
       return { success: true, data: result?.total || 0 };
     } catch (error) {
@@ -890,7 +912,7 @@ export class PostgresWantsService implements IWantsService {
   /**
    * Get all wants items for a user (for trade analysis)
    */
-  async getAllWantsForUser(userId: string): AsyncResult<WantsItemDTO[]> {
+  async getAllWantsForUser(userId: string, viewerId?: string): AsyncResult<WantsItemDTO[]> {
     try {
       const results = await db
         .select(this.buildSelectFields())
@@ -898,7 +920,7 @@ export class PostgresWantsService implements IWantsService {
         .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
         .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
         .innerJoin(users, eq(wantsItems.userId, users.id))
-        .where(eq(wantsItems.userId, userId));
+        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId, 'matching')));
 
       return { success: true, data: results.map((row) => this.mapToWantsItemDTO(row)) };
     } catch (error) {
@@ -1007,6 +1029,27 @@ export class PostgresWantsService implements IWantsService {
     return list ?? null;
   }
 
+  /**
+   * Column changes for a visibility change, validated by the shared rules
+   * (a real level, boolean switches only). No cross-field fixing is needed:
+   * a private list counts for nobody else whatever its switches say.
+   */
+  private visibilityColumns(
+    change: Record<string, unknown> | undefined
+  ): { ok: true; columns: Partial<typeof wantsLists.$inferInsert> } | { ok: false; error: string } {
+    if (!change) return { ok: true, columns: {} };
+    const normalized = normalizeWantsListVisibility(change);
+    if (!normalized.ok) return normalized;
+
+    const { level, allowInMatching, allowWhoWants, allowDiscordCommands } = normalized.value;
+    const columns: Partial<typeof wantsLists.$inferInsert> = {};
+    if (level !== undefined) columns.visibilityLevel = level;
+    if (allowInMatching !== undefined) columns.allowInMatching = allowInMatching;
+    if (allowWhoWants !== undefined) columns.allowWhoWants = allowWhoWants;
+    if (allowDiscordCommands !== undefined) columns.allowDiscordCommands = allowDiscordCommands;
+    return { ok: true, columns };
+  }
+
   private mapToWantsListDTO(
     list: typeof wantsLists.$inferSelect,
     counts: { itemCount: number; totalQuantity: number } = { itemCount: 0, totalQuantity: 0 }
@@ -1067,6 +1110,9 @@ export class PostgresWantsService implements IWantsService {
       const name = (data.name ?? '').trim();
       if (!name) return { success: false, error: 'A wants list needs a name' };
 
+      const visibility = this.visibilityColumns(data.visibility);
+      if (!visibility.ok) return { success: false, error: visibility.error };
+
       await this.ensureDefaultList(userId);
 
       const taken = await db.select({ slug: wantsLists.slug }).from(wantsLists).where(eq(wantsLists.userId, userId));
@@ -1076,7 +1122,15 @@ export class PostgresWantsService implements IWantsService {
 
       const [created] = await db
         .insert(wantsLists)
-        .values({ id: uuidv4(), userId, name, slug, description: data.description?.trim() || null })
+        .values({
+          id: uuidv4(),
+          userId,
+          name,
+          slug,
+          description: data.description?.trim() || null,
+          ...visibility.columns,
+          ...(data.hideValue !== undefined ? { hideValue: data.hideValue } : {}),
+        })
         .returning();
 
       return { success: true, data: this.mapToWantsListDTO(created) };
@@ -1105,6 +1159,10 @@ export class PostgresWantsService implements IWantsService {
         }
         changes.archived = updates.archived;
       }
+      const visibility = this.visibilityColumns(updates.visibility);
+      if (!visibility.ok) return { success: false, error: visibility.error };
+      Object.assign(changes, visibility.columns);
+      if (updates.hideValue !== undefined) changes.hideValue = updates.hideValue;
 
       const [updated] = await db.update(wantsLists).set(changes).where(eq(wantsLists.id, listId)).returning();
       return { success: true, data: this.mapToWantsListDTO(updated) };

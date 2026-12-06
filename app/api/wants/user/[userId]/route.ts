@@ -4,8 +4,9 @@
  * Fetch another user's wants list (respects privacy settings).
  * Uses wantsService and userService for database operations.
  */
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { wantsService, userService } from "@/lib/services";
+import { authenticateRequest } from "@/lib/auth/multi-auth";
 
 export async function GET(
   request: Request,
@@ -22,8 +23,21 @@ export async function GET(
       );
     }
 
-    // Get user's wants list via service
-    const result = await wantsService.getUserWants(userId, undefined, {
+    // WHO is looking decides which lists count: the owner sees all of theirs;
+    // anyone else (or nobody) only the lists open to them. ?purpose=discord is
+    // for the bot; a caller can never ask for a broader view than "view".
+    const authResult = await authenticateRequest(request as NextRequest, {});
+    const viewerId = authResult.success ? authResult.userId : undefined;
+    const url = new URL(request.url);
+    const purpose = url.searchParams.get("purpose") === "discord" ? "discord" : "view";
+    const listId = url.searchParams.get("listId");
+
+    // Get user's wants via service
+    const result = await wantsService.getUserWants(userId, {
+      viewerId,
+      purpose,
+      ...(listId ? { wantsListId: listId } : {}),
+    }, {
       limit: 1000,
       sort: { addedAt: -1 },
     });
@@ -48,7 +62,8 @@ export async function GET(
 
     const user = userResult.data;
 
-    // NOTE: Wants lists are always public, so no privacy check is needed
+    // Only lists the viewer may see were read above, so what is returned is
+    // public to this viewer.
     const isPublic = true;
 
     // Handle empty wants list - return empty array instead of 404

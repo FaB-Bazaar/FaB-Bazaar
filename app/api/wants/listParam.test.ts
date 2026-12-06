@@ -30,7 +30,8 @@ import { POST as removePOST } from './remove/route';
 import { POST as acquirePOST } from './acquire/route';
 import { GET as getGET } from './get/route';
 import { PATCH as itemPATCH, DELETE as itemDELETE } from './[id]/route';
-import { wantsService } from '@/lib/services';
+import { GET as sharedGET } from './user/[userId]/route';
+import { wantsService, userService } from '@/lib/services';
 import { authenticateRequest, authenticateSession } from '@/lib/auth/multi-auth';
 
 const svc = vi.mocked(wantsService);
@@ -59,12 +60,23 @@ beforeEach(() => {
 describe('GET /api/wants', () => {
   it('filters to the list in ?listId', async () => {
     await wantsGET(req('/api/wants?listId=l1'));
-    expect(svc.getUserWants).toHaveBeenCalledWith('u1', { wantsListId: 'l1' }, expect.anything());
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', { wantsListId: 'l1', viewerId: 'u1' }, expect.anything());
   });
 
-  it('reads every list when no list is given', async () => {
+  it('reads every list when no list is given, as the signed-in user', async () => {
     await wantsGET(req('/api/wants'));
-    expect(svc.getUserWants).toHaveBeenCalledWith('u1', undefined, expect.anything());
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', { viewerId: 'u1' }, expect.anything());
+  });
+
+  it('reads another user\'s wants as the signed-in user, never as that user', async () => {
+    await wantsGET(req('/api/wants?userId=someone-else'));
+    expect(svc.getUserWants).toHaveBeenCalledWith('someone-else', { viewerId: 'u1' }, expect.anything());
+  });
+
+  it('counts another user\'s wants as the signed-in user', async () => {
+    svc.getTotalWantsQuantity.mockResolvedValue({ success: true, data: 4 } as any);
+    await wantsGET(req('/api/wants?userId=someone-else&count=true'));
+    expect(svc.getTotalWantsQuantity).toHaveBeenCalledWith('someone-else', 'u1');
   });
 });
 
@@ -151,5 +163,46 @@ describe('GET /api/wants/get', () => {
   it('filters to the list in ?listId', async () => {
     await getGET(req('/api/wants/get?listId=l1'));
     expect(svc.getUserWants).toHaveBeenCalledWith('u1', expect.objectContaining({ wantsListId: 'l1' }), expect.anything());
+  });
+
+  it('reads as the signed-in user, so their own private lists are included', async () => {
+    await getGET(req('/api/wants/get'));
+    expect(svc.getUserWants).toHaveBeenCalledWith('u1', expect.objectContaining({ viewerId: 'u1' }), expect.anything());
+  });
+});
+
+describe('GET /api/wants/user/[userId] (the shared page)', () => {
+  const params = { params: Promise.resolve({ userId: 'owner' }) };
+
+  beforeEach(() => {
+    vi.mocked(userService.getBasicInfo).mockResolvedValue({ success: true, data: { _id: 'owner', username: 'o' } } as any);
+  });
+
+  it('reads as nobody when signed out', async () => {
+    vi.mocked(authenticateRequest).mockResolvedValue({ success: false, error: 'no session' } as any);
+    await sharedGET(req('/api/wants/user/owner'), params);
+    expect(svc.getUserWants).toHaveBeenCalledWith('owner', { viewerId: undefined, purpose: 'view' }, expect.anything());
+  });
+
+  it('reads as the signed-in viewer, so an owner sees their own private lists', async () => {
+    vi.mocked(authenticateRequest).mockResolvedValue({ success: true, userId: 'owner' } as any);
+    await sharedGET(req('/api/wants/user/owner'), params);
+    expect(svc.getUserWants).toHaveBeenCalledWith('owner', { viewerId: 'owner', purpose: 'view' }, expect.anything());
+  });
+
+  it('filters to the list in ?listId', async () => {
+    await sharedGET(req('/api/wants/user/owner?listId=l1'), params);
+    expect(svc.getUserWants).toHaveBeenCalledWith(
+      'owner', { viewerId: 'u1', purpose: 'view', wantsListId: 'l1' }, expect.anything()
+    );
+  });
+
+  it('reads for Discord when the bot asks, and for nothing broader', async () => {
+    await sharedGET(req('/api/wants/user/owner?purpose=discord'), params);
+    expect(svc.getUserWants.mock.calls[0][1]).toMatchObject({ purpose: 'discord' });
+
+    svc.getUserWants.mockClear();
+    await sharedGET(req('/api/wants/user/owner?purpose=owner'), params);
+    expect(svc.getUserWants.mock.calls[0][1]).toMatchObject({ purpose: 'view' });
   });
 });

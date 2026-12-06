@@ -1,10 +1,10 @@
 // /api/wants/lists/[listId] — one of the signed-in user's wants lists.
-//   PATCH  { name?, description?, pinnedInNav?, archived? }
+//   PATCH  { name?, description?, pinnedInNav?, archived?, visibility?, hideValue? }
 //   DELETE (never the Main list; its cards go with it)
 import { NextRequest, NextResponse } from 'next/server';
 import { wantsService } from '@/lib/services';
 import type { UpdateWantsListDTO } from '@/lib/services/contracts/IWantsService';
-import { listFailure, readJson, requireUser } from '../_shared';
+import { listFailure, readJson, readVisibility, requireUser } from '../_shared';
 
 type Params = { params: Promise<{ listId: string }> };
 
@@ -20,6 +20,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (typeof body.description === 'string') updates.description = body.description;
   if (typeof body.pinnedInNav === 'boolean') updates.pinnedInNav = body.pinnedInNav;
   if (typeof body.archived === 'boolean') updates.archived = body.archived;
+  if (typeof body.hideValue === 'boolean') updates.hideValue = body.hideValue;
+
+  const visibility = readVisibility(body);
+  if (!visibility.ok) return visibility.response;
+  if (visibility.value) updates.visibility = visibility.value;
 
   const result = await wantsService.updateWantsList(listId, user.userId, updates);
   if (!result.success) return listFailure(result.error);

@@ -169,3 +169,67 @@ describe('store trade matches', () => {
     expect(r.data[0].wantedQuantity).toBe(3);
   });
 });
+
+describe('reading someone\'s wants', () => {
+  let secretId: string;
+
+  beforeEach(async () => {
+    await listWanting(them, 'Open', 2);
+    secretId = await listWanting(them, 'Secret', 3, { level: 'private' });
+    // viewable, just not used for matching: still shown on the page
+    await listWanting(them, 'Quiet', 4, { allowInMatching: false });
+  });
+
+  const read = async (filters?: Record<string, unknown>) => {
+    const r = await wantsService.getUserWants(them, filters as any);
+    if (!r.success) throw new Error(r.error);
+    return r.data;
+  };
+
+  it('shows other people only the viewable lists, added up', async () => {
+    const data = await read();
+    expect(data.total).toBe(1);
+    expect(data.items[0].quantity).toBe(6); // Open 2 + Quiet 4, not Secret 3
+  });
+
+  it('shows a signed-in stranger the same as an anonymous one', async () => {
+    expect((await read({ viewerId: me })).items[0].quantity).toBe(6);
+  });
+
+  it('shows the owner every list of theirs', async () => {
+    expect((await read({ viewerId: them })).items[0].quantity).toBe(9);
+  });
+
+  it('returns nothing when someone else asks for a private list by id', async () => {
+    expect((await read({ wantsListId: secretId })).items).toEqual([]);
+    expect((await read({ wantsListId: secretId, viewerId: me })).items).toEqual([]);
+  });
+
+  it('returns a private list to its owner by id', async () => {
+    const data = await read({ wantsListId: secretId, viewerId: them });
+    expect(data.items).toHaveLength(1);
+    expect(data.items[0].quantity).toBe(3);
+  });
+
+  it('for Discord, counts only lists with Discord commands on', async () => {
+    await db.update(wantsLists).set({ allowDiscordCommands: false }).where(eq(wantsLists.name, 'Quiet'));
+    expect((await read({ purpose: 'discord' })).items[0].quantity).toBe(2);
+  });
+
+  it('counts for other people only the viewable lists', async () => {
+    const total = await wantsService.getTotalWantsQuantity(them);
+    expect(total.success && total.data).toBe(6);
+    const own = await wantsService.getTotalWantsQuantity(them, them);
+    expect(own.success && own.data).toBe(9);
+  });
+
+  it('says a person has no wants when all their lists are private', async () => {
+    await db.update(wantsLists).set({ visibilityLevel: 'private' }).where(eq(wantsLists.userId, them));
+
+    const count = await wantsService.countUserWants(them);
+    expect(count.success && count.data).toBe(0);
+    const own = await wantsService.countUserWants(them, them);
+    expect(own.success && own.data).toBe(1);
+    expect((await read()).items).toEqual([]);
+  });
+});
