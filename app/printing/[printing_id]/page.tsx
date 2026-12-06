@@ -9,6 +9,8 @@ import { ArrowLeft, Heart, Plus, ExternalLink, Users, TrendingUp, Package, Refre
 import CardDisplay from "@/components/printing/CardDisplay"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/contexts/AuthContext"
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget"
+import { WantsAddTargetPicker } from "@/components/wants/WantsAddTargetPicker"
 import { SET_MAP, FOILING_MAP, RARITY_MAP, EDITION_MAP } from "@/lib/fab-constants"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -105,6 +107,8 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
 
   const { user } = useAuth()
   const { toast } = useToast()
+  // Which wants list "Add to Wants" lands on (Main unless the user picked another)
+  const { targetListId, addedMessage } = useWantsAddTarget()
 
   const router = useRouter()
 
@@ -263,16 +267,17 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
           printingId: printing.printing_id || printing.unique_id,
           quantity: 1,
           priority: 'medium',
-          notes: ''
+          notes: '',
+          ...(targetListId ? { wantsListId: targetListId } : {}),
         }),
       })
 
       const result = await response.json()
 
       if (result.success) {
-        toast({ 
-          title: "Added to wants list!", 
-          description: `${printing.display_name || printing.name} was ${result.action} in your wants list.`,
+        toast({
+          title: addedMessage,
+          description: printing.display_name || printing.name,
           variant: "default"
         })
         
@@ -411,6 +416,9 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
               />
             )}
           </div>
+
+          {/* Which wants list "Add to Wants" lands on — only shown to someone with several lists */}
+          <WantsAddTargetPicker />
 
           {/* All printings selector — pick a sibling to update the rail preview */}
           <div className="border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
