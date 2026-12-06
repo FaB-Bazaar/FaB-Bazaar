@@ -177,22 +177,38 @@ export function WantsFilterSidebar({
                 key={setKey}
                 onClick={() => isActive ? clearFilter('set') : setFilter('set', setKey)}
                 title={setKey.toUpperCase()}
+                aria-pressed={isActive}
                 className={`flex flex-col items-center justify-center p-1.5 rounded-md border transition-all hover:scale-105 ${
                   isActive
                     ? 'border-gray-900 dark:border-gray-100 ring-1 ring-gray-900 dark:ring-gray-100'
                     : 'border-gray-300 dark:border-gray-600 hover:border-gray-500 dark:hover:border-gray-400'
                 }`}
               >
-                <img
-                  src={imageUrl}
-                  alt={setKey.toUpperCase()}
-                  className="w-10 h-10 object-contain"
-                />
-                <span className={`text-[10px] font-medium mt-0.5 leading-none ${
-                  isActive ? 'font-semibold text-gray-900 dark:text-gray-100' : 'text-gray-500 dark:text-gray-400'
-                }`}>
-                  {setKey.toUpperCase()}
-                </span>
+                {imageUrl ? (
+                  <>
+                    <img
+                      src={imageUrl}
+                      alt={setKey.toUpperCase()}
+                      className="w-10 h-10 object-contain"
+                    />
+                    <span className={`text-[10px] font-medium mt-0.5 leading-none ${
+                      isActive ? 'font-semibold text-gray-900 dark:text-gray-100' : 'text-gray-500 dark:text-gray-400'
+                    }`}>
+                      {setKey.toUpperCase()}
+                    </span>
+                  </>
+                ) : (
+                  // No logo for this set (most promo/product sets): a text tile.
+                  // Never <img src=""> — a broken-image icon plus a console error.
+                  <span
+                    data-testid="wants-set-tile-text"
+                    className={`flex h-[52px] items-center justify-center text-sm font-semibold ${
+                      isActive ? 'text-gray-900 dark:text-gray-100 underline' : 'text-gray-700 dark:text-gray-300'
+                    }`}
+                  >
+                    {setKey.toUpperCase()}
+                  </span>
+                )}
               </button>
             );
           })}
