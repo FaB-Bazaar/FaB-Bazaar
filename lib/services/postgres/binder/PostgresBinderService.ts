@@ -13,7 +13,7 @@
 
 import { eq, and, or, sql, inArray, desc, asc, like, ilike } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
-import { binders, inventoryItems, users, printings, cards, siteSettings, wantsItems } from '@/lib/postgres/schema';
+import { binders, inventoryItems, users, printings, cards, siteSettings, wantsItems, wantsLists } from '@/lib/postgres/schema';
 // The `cards` table under a non-shadowed name — addCardsToBinder's `cards` param hides the import
 import { cards as cardsTable } from '@/lib/postgres/schema';
 import { allocateToWants, wantKey, type TradeMatchMode } from '@/lib/trade/allocate-wants';
@@ -404,26 +404,47 @@ export class PostgresBinderService implements IBinderService {
       }
 
       // Auto-decrement wants: copies acquired satisfy the SAME printing on the
-      // user's wants list. Atomic quantity math (no read-modify-write) so a
-      // double-submit can't lose an update; the tiny transaction only locks
-      // this user's own wants row, so it delete-if-zeroes race-free.
+      // user's wants lists. The printing may sit on several lists, so the
+      // copies go to the highest-priority want first, then the oldest, and
+      // spill into the next — never the full amount from every list. The rows
+      // are locked (FOR UPDATE) for the walk, so a double-submit waits and
+      // sees the reduced quantities instead of losing an update.
       const wantsRemoved: NonNullable<AddCardsResultDTO['wantsRemoved']> = [];
       for (const [printingId, qty] of addedByPrinting) {
         await db.transaction(async (tx) => {
-          const [want] = await tx
-            .update(wantsItems)
-            .set({ quantity: sql`${wantsItems.quantity} - ${qty}`, updatedAt: new Date() })
+          const wants = await tx
+            .select({ id: wantsItems.id, quantity: wantsItems.quantity, listName: wantsLists.name })
+            .from(wantsItems)
+            .innerJoin(wantsLists, eq(wantsLists.id, wantsItems.wantsListId))
             .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)))
-            .returning({ id: wantsItems.id, quantity: wantsItems.quantity });
-          if (want) {
-            if (want.quantity <= 0) {
+            .orderBy(
+              sql`CASE ${wantsItems.priority} WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END`,
+              wantsItems.addedAt,
+              wantsItems.id
+            )
+            .for('update', { of: wantsItems });
+
+          let remaining = qty;
+          const fromLists: Array<{ listName: string; quantityRemoved: number }> = [];
+          for (const want of wants) {
+            if (remaining <= 0) break;
+            const take = Math.min(remaining, want.quantity);
+            if (take <= 0) continue;
+            if (take >= want.quantity) {
               await tx.delete(wantsItems).where(eq(wantsItems.id, want.id));
+            } else {
+              await tx
+                .update(wantsItems)
+                .set({ quantity: want.quantity - take, updatedAt: new Date() })
+                .where(eq(wantsItems.id, want.id));
             }
-            // A negative remainder means the want had fewer copies than were added
-            const quantityRemoved = want.quantity >= 0 ? qty : qty + want.quantity;
-            if (quantityRemoved > 0) {
-              wantsRemoved.push({ printingId, quantityRemoved, cardName: '' });
-            }
+            remaining -= take;
+            fromLists.push({ listName: want.listName, quantityRemoved: take });
+          }
+
+          const quantityRemoved = qty - remaining;
+          if (quantityRemoved > 0) {
+            wantsRemoved.push({ printingId, quantityRemoved, cardName: '', fromLists });
           }
         });
       }

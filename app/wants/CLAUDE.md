@@ -28,7 +28,9 @@ Wants live in named lists: `users → wants_lists → wants_items`, the way inve
 - **Every user's existing wants sit in one default list ("Main").** A wants item written WITHOUT `wantsListId` lands in the writer's default list, created on demand by a database trigger — existing writers need no change. Exactly one default list per user (partial unique index).
 - **One printing per LIST**, not per user (`unique_wants_list_printing`). An item's list must belong to the item's user (composite foreign key); deleting a list deletes its items.
 - **Visibility mirrors binders** (`visibility_level` + `allow_in_matching` / `allow_who_wants` / `allow_discord_commands` / `hide_value`), with no `is_public` twin. Nothing enforces these yet. Agreed rule for when it does: a private list counts only for its owner.
-- **Before anyone can create a second list**, the cross-list reads must aggregate: `matchHolderToWanter`, `getWantedItemsInBinder`, `getStoreTradeMatches` (a `LIMIT 1` subquery), `whoWants`, and the binder auto-decrement all assume one row per (user, printing).
+- **Lists add up.** A printing on several of a user's lists is ONE want with the summed quantity and the highest priority. Queries that show someone's wants to another person, or match them against inventory, read `wantsRollup()` (`lib/services/postgres/wants/wants-rollup.ts`) instead of `wants_items` directly — who-wants and both store-match queries do; trade matching and "my wants in this binder" sum in code. A new cross-user wants query starts from the rollup.
+- **Binder auto-decrement spills across lists**: copies added to a binder come off the highest-priority want first, then the oldest, then the next list; `wantsRemoved[].fromLists` names the lists.
+- **Still single-list**: the service's item methods (`getWantsItem`, add, update, remove, acquire) address a want by (user, printing) and the pages key cards by printing id — both must take a list before the UI can create a second one. List visibility is not enforced yet either.
 
 ## Card model (UI shape)
 

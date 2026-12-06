@@ -156,7 +156,12 @@ describe('PostgresBinderService.addCardsToBinder — wants auto-decrement', () =
       .where(eq(printings.printingId, printingA));
 
     expect(result.data.wantsRemoved).toEqual([
-      { printingId: printingA, quantityRemoved: 1, cardName: expectedName },
+      {
+        printingId: printingA,
+        quantityRemoved: 1,
+        cardName: expectedName,
+        fromLists: [{ listName: 'Main', quantityRemoved: 1 }],
+      },
     ]);
   });
 

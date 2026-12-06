@@ -37,6 +37,7 @@ import type {
   AcquireWantsResultDTO,
 } from '@/lib/services/contracts/IWantsService';
 import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/common';
+import { wantsRollup } from './wants-rollup';
 import { v4 as uuidv4 } from 'uuid';
 
 export class PostgresWantsService implements IWantsService {
@@ -699,7 +700,7 @@ export class PostgresWantsService implements IWantsService {
     filters?: WhoWantsFilters,
     options?: PaginationOptions
   ): AsyncResult<WhoWantsGroupedResultDTO> {
-    return this.whoWants(inArray(wantsItems.printingId, printingIds), 'specific_printings', filters, options);
+    return this.whoWants((wants) => inArray(wants.printingId, printingIds), 'specific_printings', filters, options);
   }
 
   /**
@@ -710,22 +711,25 @@ export class PostgresWantsService implements IWantsService {
     filters?: WhoWantsFilters,
     options?: PaginationOptions
   ): AsyncResult<WhoWantsGroupedResultDTO> {
-    return this.whoWants(inArray(printings.cardUniqueId, cardUniqueIds), 'all_versions', filters, options);
+    return this.whoWants(() => inArray(printings.cardUniqueId, cardUniqueIds), 'all_versions', filters, options);
   }
 
   /**
-   * Shared "who wants" lookup: every wants row matching `match`, grouped per
-   * user (only the matching cards are listed), sorted, then paged over USERS.
+   * Shared "who wants" lookup: every want matching `match`, grouped per user
+   * (only the matching cards are listed), sorted, then paged over USERS.
+   * Reads the cross-list rollup, so a printing on several of a user's lists
+   * is one card with the summed quantity.
    * Wants lists are public (/wants/[userId]), so no visibility filter applies.
    */
   private async whoWants(
-    match: ReturnType<typeof inArray>,
+    match: (wants: ReturnType<typeof wantsRollup>) => ReturnType<typeof inArray>,
     mode: 'specific_printings' | 'all_versions',
     filters: WhoWantsFilters = {},
     options: PaginationOptions = {},
   ): AsyncResult<WhoWantsGroupedResultDTO> {
     try {
-      const conditions = [match];
+      const wants = wantsRollup();
+      const conditions = [match(wants)];
       if (filters.country) conditions.push(eq(users.countryCode, filters.country.toUpperCase()));
       if (filters.state) conditions.push(eq(users.stateCode, filters.state));
 
@@ -735,10 +739,10 @@ export class PostgresWantsService implements IWantsService {
           username: users.username,
           discordId: users.discordId,
           country: users.countryCode,
-          printingId: wantsItems.printingId,
-          quantity: wantsItems.quantity,
-          priority: wantsItems.priority,
-          notes: wantsItems.notes,
+          printingId: wants.printingId,
+          quantity: wants.quantity,
+          priority: wants.priority,
+          notes: wants.notes,
           displayName: cards.displayName,
           color: cards.color,
           set: printings.set,
@@ -749,9 +753,9 @@ export class PostgresWantsService implements IWantsService {
           tcgMarket: printings.tcgMarket,
           tcgLow: printings.tcgLow,
         })
-        .from(wantsItems)
-        .innerJoin(users, eq(wantsItems.userId, users.id))
-        .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+        .from(wants)
+        .innerJoin(users, eq(wants.userId, users.id))
+        .innerJoin(printings, eq(wants.printingId, printings.printingId))
         .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
         .where(and(...conditions));
 

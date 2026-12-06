@@ -195,6 +195,8 @@ export interface AddCardsResultDTO {
     printingId: string;
     quantityRemoved: number;
     cardName: string;
+    /** Which wants lists the copies came off, in the order they were taken. */
+    fromLists?: Array<{ listName: string; quantityRemoved: number }>;
   }>;
 }
 

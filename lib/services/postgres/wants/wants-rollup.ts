@@ -1,0 +1,37 @@
+/**
+ * A user's wants ADDED UP across their wants lists: one row per
+ * (user, printing), however many lists the printing sits on.
+ *
+ * Any query that asks "what does this person want" in order to show it to
+ * someone else, or to match it against inventory, reads this instead of
+ * `wants_items` directly — otherwise a printing on two lists is counted twice
+ * or shown as two cards.
+ *
+ * - quantity: summed
+ * - priority: the highest across the lists
+ * - notes:    the non-empty notes, oldest first
+ */
+import { sql } from 'drizzle-orm';
+import { db } from '@/lib/postgres/db';
+import { wantsItems } from '@/lib/postgres/schema';
+
+export type WantPriority = 'high' | 'medium' | 'low';
+
+// The computed columns carry unique SQL names (wanted_quantity, …) because an
+// outer query refers to them unqualified, where a plain "quantity" would be
+// ambiguous next to inventory_items.quantity.
+export function wantsRollup(alias = 'wants_rollup') {
+  return db
+    .select({
+      userId: wantsItems.userId,
+      printingId: wantsItems.printingId,
+      quantity: sql<number>`sum(${wantsItems.quantity})::int`.as('wanted_quantity'),
+      priority: sql<WantPriority>`(ARRAY['high', 'medium', 'low'])[1 + min(
+        CASE ${wantsItems.priority} WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END
+      )]`.as('want_priority'),
+      notes: sql<string | null>`string_agg(NULLIF(${wantsItems.notes}, ''), ' / ' ORDER BY ${wantsItems.addedAt})`.as('want_notes'),
+    })
+    .from(wantsItems)
+    .groupBy(wantsItems.userId, wantsItems.printingId)
+    .as(alias);
+}

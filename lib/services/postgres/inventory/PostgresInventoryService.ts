@@ -11,6 +11,7 @@ import { inventoryItems, users, binders, printings, cards, wantsItems, userFollo
 import { allocateToWants, wantKey, type TradeMatchMode } from '@/lib/trade/allocate-wants';
 import { isViewableLevel } from '@/lib/binder/visibility';
 import { binderOpenToSql, binderOpenToRawSql } from '../binder/visibility-sql';
+import { wantsRollup } from '../wants/wants-rollup';
 import { sumOwnedByPrintingId, sumOwnedByCardUniqueId, listBindersByCardUniqueId } from './ownership-queries';
 import type {
   BinderCardHit,
@@ -716,7 +717,7 @@ export class PostgresInventoryService implements IInventoryService {
   ): AsyncResult<StoreTradeMatchDTO[]> {
     try {
       // Q1: Store followers who have forTrade items that I want
-      // quantity = how many *I* want (from my wants_items)
+      // quantity = how many *I* want, added up across my wants lists
       const theyHaveRows = await db
         .select({
           userId: users.id,
@@ -728,7 +729,7 @@ export class PostgresInventoryService implements IInventoryService {
           displayName: cards.displayName,
           set: printings.set,
           foiling: printings.foiling,
-          quantity: sql<number>`(SELECT wi.quantity FROM wants_items wi WHERE wi.user_id = ${userId} AND wi.printing_id = ${inventoryItems.printingId} LIMIT 1)`,
+          quantity: sql<number>`(SELECT SUM(wi.quantity)::int FROM wants_items wi WHERE wi.user_id = ${userId} AND wi.printing_id = ${inventoryItems.printingId})`,
           tcgMarket: printings.tcgMarket,
           tcgLow: printings.tcgLow,
           imageUrl: printings.imageUrl,
@@ -757,6 +758,8 @@ export class PostgresInventoryService implements IInventoryService {
 
       // Q2: Store followers who want items I have forTrade
       // quantity = how many *I* have forTrade (from my inventory_items)
+      // Reads the cross-list rollup: one row per (person, printing).
+      const theirWants = wantsRollup('their_wants');
       const theyWantRows = await db
         .select({
           userId: users.id,
@@ -764,31 +767,31 @@ export class PostgresInventoryService implements IInventoryService {
           displayUsername: users.displayUsername,
           avatarUrl: users.avatarUrl,
           discordAvatar: users.discordAvatar,
-          printingId: wantsItems.printingId,
+          printingId: theirWants.printingId,
           displayName: cards.displayName,
           set: printings.set,
           foiling: printings.foiling,
-          quantity: sql<number>`(SELECT SUM(ii.quantity) FROM inventory_items ii JOIN binders b ON b.id = ii.binder_id WHERE ii.user_id = ${userId} AND ii.printing_id = ${wantsItems.printingId} AND ii.for_trade = true AND ${binderOpenToRawSql('matching', 'b')})`,
+          quantity: sql<number>`(SELECT SUM(ii.quantity)::int FROM inventory_items ii JOIN binders b ON b.id = ii.binder_id WHERE ii.user_id = ${userId} AND ii.printing_id = ${theirWants.printingId} AND ii.for_trade = true AND ${binderOpenToRawSql('matching', 'b')})`,
           tcgMarket: printings.tcgMarket,
           tcgLow: printings.tcgLow,
           imageUrl: printings.imageUrl,
           collectorNumber: printings.collectorNumber,
         })
-        .from(wantsItems)
-        .innerJoin(users, eq(wantsItems.userId, users.id))
-        .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+        .from(theirWants)
+        .innerJoin(users, eq(theirWants.userId, users.id))
+        .innerJoin(printings, eq(theirWants.printingId, printings.printingId))
         .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
         .innerJoin(
           userFollowedStores,
           and(
-            eq(userFollowedStores.userId, wantsItems.userId),
+            eq(userFollowedStores.userId, theirWants.userId),
             eq(userFollowedStores.locationId, storeId)
           )
         )
         .where(
           and(
-            sql`${wantsItems.userId} != ${userId}`,
-            sql`${wantsItems.printingId} IN (
+            sql`${theirWants.userId} != ${userId}`,
+            sql`${theirWants.printingId} IN (
               SELECT ii.printing_id FROM inventory_items ii
               JOIN binders b ON b.id = ii.binder_id
               WHERE ii.user_id = ${userId} AND ii.for_trade = true AND ${binderOpenToRawSql('matching', 'b')}
@@ -876,12 +879,14 @@ export class PostgresInventoryService implements IInventoryService {
     userId: string
   ): AsyncResult<StoreWantMatchDTO[]> {
     try {
-      // The viewer's wants joined to store-followers' for-trade inventory.
+      // The viewer's wants (added up across their lists) joined to
+      // store-followers' for-trade inventory.
       // One row per (wanted printing × owner × matching binder holding it).
+      const myWants = wantsRollup('my_wants');
       const rows = await db
         .select({
-          printingId: wantsItems.printingId,
-          wantedQuantity: wantsItems.quantity,
+          printingId: myWants.printingId,
+          wantedQuantity: myWants.quantity,
           collectorNumber: printings.collectorNumber,
           displayName: cards.displayName,
           set: printings.set,
@@ -896,8 +901,8 @@ export class PostgresInventoryService implements IInventoryService {
           ownerDiscordAvatar: users.discordAvatar,
           ownerQuantity: inventoryItems.quantity,
         })
-        .from(wantsItems)
-        .innerJoin(inventoryItems, eq(inventoryItems.printingId, wantsItems.printingId))
+        .from(myWants)
+        .innerJoin(inventoryItems, eq(inventoryItems.printingId, myWants.printingId))
         .innerJoin(
           binders,
           and(eq(binders.id, inventoryItems.binderId), binderOpenToSql('matching'))
@@ -910,11 +915,11 @@ export class PostgresInventoryService implements IInventoryService {
             eq(userFollowedStores.locationId, storeId)
           )
         )
-        .innerJoin(printings, eq(printings.printingId, wantsItems.printingId))
+        .innerJoin(printings, eq(printings.printingId, myWants.printingId))
         .innerJoin(cards, eq(cards.cardUniqueId, printings.cardUniqueId))
         .where(
           and(
-            eq(wantsItems.userId, userId),
+            eq(myWants.userId, userId),
             sql`${inventoryItems.userId} != ${userId}`,
             eq(inventoryItems.forTrade, true)
           )
