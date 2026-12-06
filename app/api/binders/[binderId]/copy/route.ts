@@ -64,7 +64,7 @@ export async function POST(
     const userId = authResult.userId!;
 
     // 2. Find source binder to generate slug and get name
-    const sourceResult = await binderService.getBinder(binderId);
+    const sourceResult = await binderService.getBinder(binderId, userId);
     if (!sourceResult.success || !sourceResult.data) {
       return NextResponse.json({
         success: false,

@@ -5,6 +5,7 @@ import { fetchBinderByDiscord } from '../utils.js';
 import { handleSpecificBinderPublic } from './contextMenu.js';
 import { NextResponse } from 'next/server';
 import { InteractionResponseType } from 'discord-interactions';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * Handle public binder selection dropdown
@@ -44,13 +45,8 @@ export async function handlePublicBinderPage(customId, body) {
   
   // ADD VISIBILITY CHECK - only if it's not the user's own binder
   if (!isOwnBinder) {
-    if (binder.visibility?.allowDiscordCommands === false) {
+    if (!canAccessBinder(binder, 'discord')) {
       return createErrorResponse('This binder is not available for Discord viewing.', false);
-    }
-    
-    // Backwards compatibility - if no visibility field, check isPublic
-    if (!binder.visibility && binder.isPublic === false) {
-      return createErrorResponse('This binder is private.', false);
     }
   }
   

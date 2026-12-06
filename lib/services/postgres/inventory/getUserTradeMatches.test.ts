@@ -67,7 +67,6 @@ async function binder(
     id, userId, name: `B ${id}`,
     allowInMatching: opts.allowInMatching ?? true,
     visibilityLevel: opts.visibilityLevel ?? 'public',
-    isPublic: (opts.visibilityLevel ?? 'public') !== 'private',
   });
   return id;
 }

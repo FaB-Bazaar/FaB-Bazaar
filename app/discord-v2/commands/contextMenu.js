@@ -3,6 +3,7 @@ import { userService, binderService } from '@/lib/services';
 import { createErrorResponse, createSuccessResponse, createComponentResponse } from '../responses.js';
 import { fetchBinderByDiscord } from '../utils.js';
 import { NextResponse } from 'next/server';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * Handle public binder viewing from context menu
@@ -71,17 +72,7 @@ export async function handlePublicBinder(targetDiscordId, body) {
       binders = bindersResult.data;
     } else {
       // Someone else checking - only show binders that allow Discord commands
-      binders = bindersResult.data.filter(b => {
-        // Check new visibility settings
-        if (b.visibility?.allowDiscordCommands === true) {
-          return true;
-        }
-        // Backwards compatibility - if no visibility field, check isPublic
-        if (!b.visibility && b.isPublic === true) {
-          return true;
-        }
-        return false;
-      });
+      binders = bindersResult.data.filter(b => canAccessBinder(b, 'discord'));
     }
 
     console.log('[Debug] Binders found:', binders.length);
@@ -177,13 +168,8 @@ export async function handleSpecificBinderPublic(targetDiscordId, slug, isOwnBin
   
   // ADD VISIBILITY CHECK HERE - only if it's not the user's own binder
   if (!isOwnBinder) {
-    if (binder.visibility?.allowDiscordCommands === false) {
+    if (!canAccessBinder(binder, 'discord')) {
       return createErrorResponse('This binder is not available for Discord viewing.', false);
-    }
-    
-    // Backwards compatibility - if no visibility field, check isPublic
-    if (!binder.visibility && binder.isPublic === false) {
-      return createErrorResponse('This binder is private.', false);
     }
   }
   

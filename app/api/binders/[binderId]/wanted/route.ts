@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
 import { binderService } from '@/lib/services';
 import { parseTradeMatchMode } from '@/lib/trade/allocate-wants';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * GET /api/binders/[binderId]/wanted?match=exact|loose
@@ -27,13 +28,7 @@ export async function GET(
   const binder = binderResult.data;
   if (!binder) return NextResponse.json({ error: 'Binder not found' }, { status: 404 });
 
-  const level = binder.visibility?.level;
-  const viewable =
-    binder.userId === viewerId ||
-    level === 'public' ||
-    level === 'unlisted' ||
-    (level === undefined && binder.isPublic);
-  if (!viewable) {
+  if (!canAccessBinder(binder, 'view', viewerId)) {
     return NextResponse.json({ error: 'Access denied: This binder is private' }, { status: 403 });
   }
 

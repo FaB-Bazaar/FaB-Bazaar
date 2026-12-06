@@ -235,10 +235,15 @@ export const binders = pgTable('binders', {
   name: text('name').notNull(),
   slug: text('slug'),
   description: text('description'),
-  isPublic: boolean('is_public').default(true).notNull(),
+  // Source of truth for "can other people see this binder?"
+  visibilityLevel: visibilityLevelEnum('visibility_level').default('public').notNull(),
+  // DERIVED from visibility_level by the database (migration 0141) — read-only,
+  // true for public/unlisted. Never written; rules live in lib/binder/visibility.ts.
+  isPublic: boolean('is_public')
+    .generatedAlwaysAs(sql`visibility_level IN ('public', 'unlisted')`)
+    .notNull(),
 
   // Visibility settings
-  visibilityLevel: visibilityLevelEnum('visibility_level').default('public'),
   allowInSearch: boolean('allow_in_search').default(true).notNull(),
   allowInMatching: boolean('allow_in_matching').default(true).notNull(),
   allowDiscordCommands: boolean('allow_discord_commands').default(true).notNull(),

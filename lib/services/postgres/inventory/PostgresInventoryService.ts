@@ -9,6 +9,8 @@ import { eq, and, sql, inArray, gte, exists } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
 import { inventoryItems, users, binders, printings, cards, wantsItems, userFollowedStores } from '@/lib/postgres/schema';
 import { allocateToWants, wantKey, type TradeMatchMode } from '@/lib/trade/allocate-wants';
+import { isViewableLevel } from '@/lib/binder/visibility';
+import { binderOpenToSql, binderOpenToRawSql } from '../binder/visibility-sql';
 import { sumOwnedByPrintingId, sumOwnedByCardUniqueId, listBindersByCardUniqueId } from './ownership-queries';
 import type {
   BinderCardHit,
@@ -97,7 +99,7 @@ export class PostgresInventoryService implements IInventoryService {
           and(
             eq(inventoryItems.userId, userId),
             eq(inventoryItems.forTrade, true),
-            eq(binders.allowInMatching, true)
+            binderOpenToSql('matching')
           )
         );
 
@@ -145,8 +147,7 @@ export class PostgresInventoryService implements IInventoryService {
       // (same gate as executeWhoHasQuery). The owner sees all their own.
       const isOwner = !!options.requestingUserId && options.requestingUserId === userId;
       if (!isOwner) {
-        conditions.push(eq(binders.isPublic, true));
-        conditions.push(eq(binders.allowWhoHas, true));
+        conditions.push(binderOpenToSql('whoHas'));
       }
 
       // Add search filter
@@ -307,8 +308,7 @@ export class PostgresInventoryService implements IInventoryService {
       }
 
       // Privacy filters - required for whoHas
-      whereConditions.push(eq(binders.allowWhoHas, true));
-      whereConditions.push(eq(binders.isPublic, true));
+      whereConditions.push(binderOpenToSql('whoHas'));
 
       // Geo filtering
       if (filters.country) {
@@ -663,7 +663,6 @@ export class PostgresInventoryService implements IInventoryService {
         binderId: binders.id,
         binderName: binders.name,
         visibilityLevel: binders.visibilityLevel,
-        isPublic: binders.isPublic,
         printingId: inventoryItems.printingId,
         cardUniqueId: printings.cardUniqueId,
         displayName: cards.displayName,
@@ -684,7 +683,7 @@ export class PostgresInventoryService implements IInventoryService {
         and(
           eq(inventoryItems.userId, holderId),
           eq(inventoryItems.forTrade, true),
-          eq(binders.allowInMatching, true),
+          binderOpenToSql('matching'),
           inArray(keyColumn, [...wanted.keys()])
         )
       )
@@ -695,10 +694,7 @@ export class PostgresInventoryService implements IInventoryService {
         inventoryItemId: row.inventoryItemId,
         binderId: row.binderId,
         binderName: row.binderName,
-        binderViewable:
-          row.visibilityLevel === 'public' ||
-          row.visibilityLevel === 'unlisted' ||
-          (row.visibilityLevel == null && row.isPublic),
+        binderViewable: isViewableLevel(row.visibilityLevel),
         printingId: row.printingId,
         cardUniqueId: row.cardUniqueId,
         displayName: row.displayName ?? row.printingId,
@@ -754,7 +750,7 @@ export class PostgresInventoryService implements IInventoryService {
           and(
             sql`${inventoryItems.userId} != ${userId}`,
             eq(inventoryItems.forTrade, true),
-            eq(binders.allowInMatching, true),
+            binderOpenToSql('matching'),
             sql`${inventoryItems.printingId} IN (SELECT printing_id FROM wants_items WHERE user_id = ${userId})`
           )
         );
@@ -772,7 +768,7 @@ export class PostgresInventoryService implements IInventoryService {
           displayName: cards.displayName,
           set: printings.set,
           foiling: printings.foiling,
-          quantity: sql<number>`(SELECT SUM(ii.quantity) FROM inventory_items ii JOIN binders b ON b.id = ii.binder_id WHERE ii.user_id = ${userId} AND ii.printing_id = ${wantsItems.printingId} AND ii.for_trade = true AND b.allow_in_matching = true)`,
+          quantity: sql<number>`(SELECT SUM(ii.quantity) FROM inventory_items ii JOIN binders b ON b.id = ii.binder_id WHERE ii.user_id = ${userId} AND ii.printing_id = ${wantsItems.printingId} AND ii.for_trade = true AND ${binderOpenToRawSql('matching', 'b')})`,
           tcgMarket: printings.tcgMarket,
           tcgLow: printings.tcgLow,
           imageUrl: printings.imageUrl,
@@ -795,7 +791,7 @@ export class PostgresInventoryService implements IInventoryService {
             sql`${wantsItems.printingId} IN (
               SELECT ii.printing_id FROM inventory_items ii
               JOIN binders b ON b.id = ii.binder_id
-              WHERE ii.user_id = ${userId} AND ii.for_trade = true AND b.allow_in_matching = true
+              WHERE ii.user_id = ${userId} AND ii.for_trade = true AND ${binderOpenToRawSql('matching', 'b')}
             )`
           )
         );
@@ -904,7 +900,7 @@ export class PostgresInventoryService implements IInventoryService {
         .innerJoin(inventoryItems, eq(inventoryItems.printingId, wantsItems.printingId))
         .innerJoin(
           binders,
-          and(eq(binders.id, inventoryItems.binderId), eq(binders.allowInMatching, true))
+          and(eq(binders.id, inventoryItems.binderId), binderOpenToSql('matching'))
         )
         .innerJoin(users, eq(users.id, inventoryItems.userId))
         .innerJoin(

@@ -42,6 +42,15 @@ Rate limited (30 req/min per IP). Responses cached 5 minutes. Only returns publi
 - **`defaultSort` is validated in the service** against `BINDER_SORT_OPTIONS` (`contracts/IBinderService.ts`); `null` clears. Keep that list in sync with the binder page's sort dropdown.
 - **Client `BinderService.updateSettings` whitelists payload fields** — a new binder setting must be added to its explicit payload object or it's silently dropped before reaching the PUT route (hit with hideValue/defaultSort).
 
+## Visibility (migration 0141)
+
+- **`visibility.level` is the single source of truth** (`public` / `unlisted` / `private`). `is_public` is a database GENERATED column derived from it (true for public and unlisted) — never write it; an insert or update that sets it fails. Callers that still send a legacy `isPublic` are translated to a level in the service (`levelForCreate` / `levelForUpdate`).
+- **One rule set, two twins**: `lib/binder/visibility.ts` (`canAccessBinder(binder, purpose, viewerId)`, pure — routes, Discord handlers and components import it) and `lib/services/postgres/binder/visibility-sql.ts` (`binderOpenToSql(purpose)` for queries). Purposes: `view`, `whoHas`, `matching`, `discord`. A new surface that shows one person's binder to another picks a purpose and calls these — don't hand-write flag checks.
+- **Pass the requester to `getBinder`** — it enforces `view` access; calling it without a user id denies even the owner of a private binder.
+- **Matching deliberately ignores the level**: a private binder with `allowInMatching` still produces trade matches, shown without a link (`binderViewable`).
+- `allowInSearch` and `allowApiExport` are stored and shown in settings but nothing enforces them. The `friends` level is treated as private.
+- Test fixtures that need a private binder insert `visibilityLevel: 'private'`.
+
 ## Copy Behavior
 
 `copyBinder()` enforces privacy: all copied cards set to `forTrade: false`. Generates unique slug with `copy-` prefix.

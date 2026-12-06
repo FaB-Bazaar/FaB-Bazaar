@@ -4,6 +4,7 @@ import { authenticateRequest } from '@/lib/auth/multi-auth';
 import { binderService } from '@/lib/services';
 import { formatCardList } from '@/lib/formatters/cardListFormatter';
 import type { InventoryCardDTO } from '@/lib/services/contracts/IBinderService';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 function sortCards(cards: InventoryCardDTO[], sortBy: string) {
   const sortedCards = [...cards]; // Don't mutate original array
@@ -49,12 +50,18 @@ export async function GET(
     const sortBy = url.searchParams.get('sortBy') || 'name';
 
     // Find binder using service layer (ID only — slug lookup is for Discord/MCP)
-    const binderResult = await binderService.getBinder(binderId);
+    // The service decides access, so it must know who is asking: an owner can
+    // export their own private binder.
+    const authResult = await authenticateRequest(request, {});
+    const requestingUserId = authResult.success ? authResult.userId : undefined;
+
+    const binderResult = await binderService.getBinder(binderId, requestingUserId);
     if (!binderResult.success) {
+      const denied = binderResult.error?.includes('Access denied');
       return NextResponse.json({
         success: false,
         error: binderResult.error || 'Failed to find binder'
-      }, { status: 500 });
+      }, { status: denied ? 403 : 500 });
     }
 
     if (!binderResult.data) {
@@ -66,18 +73,7 @@ export async function GET(
 
     const binder = binderResult.data;
 
-    // Check access permissions using multi-auth
-    const authResult = await authenticateRequest(request, {});
-    const isOwner = authResult.success && authResult.userId === binder.userId;
-
-    // Check visibility access (same logic as cards route)
-    const level = binder.visibility?.level;
-    const isViewable =
-      level === 'public' ||
-      level === 'unlisted' ||
-      (level === undefined && binder.isPublic);
-
-    if (!isOwner && !isViewable) {
+    if (!canAccessBinder(binder, 'view', requestingUserId)) {
       return NextResponse.json({
         success: false,
         error: 'Access denied: This binder is private'

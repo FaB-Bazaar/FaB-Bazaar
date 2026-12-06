@@ -55,6 +55,7 @@ import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/co
 import { v4 as uuidv4 } from 'uuid';
 import { normalizeCondition } from '@/lib/utils/card-condition';
 import { cardmarketPriceSql } from '../cardmarket-price';
+import { canAccessBinder, levelForCreate, levelForUpdate } from '@/lib/binder/visibility';
 import { recordInventoryOperation, listInventoryOperations, type InventoryOperationItem, type ChangeHistoryEntry } from './inventory-history';
 
 export class PostgresBinderService implements IBinderService {
@@ -74,9 +75,9 @@ export class PostgresBinderService implements IBinderService {
           userId,
           name: data.name,
           description: data.description || '',
-          isPublic: data.isPublic ?? true,
           slug: data.slug || null,
-          visibilityLevel: data.visibility?.level || 'public',
+          // is_public is derived from the level by the database
+          visibilityLevel: levelForCreate(data),
           allowInSearch: data.visibility?.allowInSearch ?? true,
           allowInMatching: data.visibility?.allowInMatching ?? true,
           allowDiscordCommands: data.visibility?.allowDiscordCommands ?? true,
@@ -113,10 +114,7 @@ export class PostgresBinderService implements IBinderService {
       }
 
       // Check access
-      const isOwner = requestingUserId && binder.userId === requestingUserId;
-      const isPublic = binder.isPublic;
-
-      if (!isOwner && !isPublic) {
+      if (!canAccessBinder(this.mapToBinderDTO(binder), 'view', requestingUserId)) {
         return { success: false, error: 'Access denied: This binder is private' };
       }
 
@@ -150,7 +148,10 @@ export class PostgresBinderService implements IBinderService {
 
       if (updates.name !== undefined) updateData.name = updates.name;
       if (updates.description !== undefined) updateData.description = updates.description;
-      if (updates.isPublic !== undefined) updateData.isPublic = updates.isPublic;
+      // A legacy isPublic and the level both resolve to ONE stored level;
+      // is_public itself is derived by the database.
+      const nextLevel = levelForUpdate(existing.visibilityLevel, updates);
+      if (nextLevel !== undefined) updateData.visibilityLevel = nextLevel;
       if (updates.slug !== undefined) updateData.slug = updates.slug;
       if (updates.thumbnailPrintingId !== undefined) updateData.thumbnailPrintingId = updates.thumbnailPrintingId;
       if (updates.pinnedInNav !== undefined) updateData.pinnedInNav = updates.pinnedInNav;
@@ -164,7 +165,6 @@ export class PostgresBinderService implements IBinderService {
       }
 
       if (updates.visibility) {
-        if (updates.visibility.level !== undefined) updateData.visibilityLevel = updates.visibility.level;
         if (updates.visibility.allowInSearch !== undefined) updateData.allowInSearch = updates.visibility.allowInSearch;
         if (updates.visibility.allowInMatching !== undefined) updateData.allowInMatching = updates.visibility.allowInMatching;
         if (updates.visibility.allowDiscordCommands !== undefined) updateData.allowDiscordCommands = updates.visibility.allowDiscordCommands;
@@ -266,7 +266,7 @@ export class PostgresBinderService implements IBinderService {
         return { success: true, data: false };
       }
 
-      const hasAccess = binder.userId === userId || binder.isPublic;
+      const hasAccess = canAccessBinder(this.mapToBinderDTO(binder), 'view', userId);
       return { success: true, data: hasAccess };
     } catch (error) {
       return {
@@ -1249,7 +1249,7 @@ export class PostgresBinderService implements IBinderService {
         }
 
         // Check access if not owner
-        if (sourceBinder.userId !== userId && !sourceBinder.isPublic) {
+        if (!canAccessBinder(this.mapToBinderDTO(sourceBinder), 'view', userId)) {
           return {
             success: false,
             error: 'Access denied',
@@ -1264,9 +1264,8 @@ export class PostgresBinderService implements IBinderService {
             userId,
             name: newName,
             description: sourceBinder.description,
-            isPublic: options?.enforcePrivacy ? false : sourceBinder.isPublic,
             slug: options?.slug || null,
-            visibilityLevel: sourceBinder.visibilityLevel,
+            visibilityLevel: options?.enforcePrivacy ? 'private' : sourceBinder.visibilityLevel,
             allowInSearch: sourceBinder.allowInSearch,
             allowInMatching: sourceBinder.allowInMatching,
             allowDiscordCommands: sourceBinder.allowDiscordCommands,

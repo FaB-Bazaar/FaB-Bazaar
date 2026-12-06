@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from "@/auth";
 import { binderService, userService } from '@/lib/services';
 import { authenticateRequest, verifyDiscordBotToken } from '@/lib/auth/multi-auth';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * GET /api/binders
@@ -124,16 +125,8 @@ export async function GET(req: NextRequest) {
 
     let binders = result.data;
 
-    // Filter by visibility.level for public access
-    // visibility.level is the source of truth: 'public' and 'unlisted' are viewable
-    // Fallback to isPublic for legacy data without visibility.level
     if (isPublicAccess) {
-      binders = binders.filter((b) => {
-        const level = b.visibility?.level;
-        if (level === 'public' || level === 'unlisted') return true;
-        if (level === undefined) return b.isPublic === true;
-        return false;
-      });
+      binders = binders.filter((b) => canAccessBinder(b, 'view'));
     }
 
     // For summary requests, return cached response

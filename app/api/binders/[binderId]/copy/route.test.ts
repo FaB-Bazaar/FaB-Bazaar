@@ -55,6 +55,13 @@ describe('POST /api/binders/[binderId]/copy', () => {
     expect(body.data.slug).toBe('copy-trade-stock');
   });
 
+  // An owner copying their OWN private binder: the service only hands a
+  // private binder to its owner, so the route must say who is asking.
+  it('looks the source binder up as the signed-in user', async () => {
+    await call();
+    expect(mockGetBinder).toHaveBeenCalledWith('src-binder', 'copier');
+  });
+
   it('401s when unauthenticated', async () => {
     mockAuth.mockResolvedValue({ success: false, error: 'nope' } as any);
     const res = await call();

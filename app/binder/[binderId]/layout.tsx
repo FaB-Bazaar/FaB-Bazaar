@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { binderService, userService } from "@/lib/services"
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 export async function generateMetadata({ params }: { params: Promise<{ binderId: string }> }): Promise<Metadata> {
   const { binderId } = await params;
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ binderId:
 
     const binder = binderResult.data;
 
-    if (binder.visibility?.level === 'private' && !binder.isPublic) return fallback;
+    if (!canAccessBinder(binder, 'view')) return fallback;
 
     const userResult = await userService.findById(binder.userId);
     const ownerName = userResult.success && userResult.data?.username

@@ -4,6 +4,7 @@ import { authenticateRequest, AuthResult } from '@/lib/auth/multi-auth';
 import { DiscordWebhooks } from '@/lib/discord/discord-webhooks';
 import { binderService, printingsService, deckService } from '@/lib/services';
 import type { BinderCardFilters, BinderCardSearchOptions, AddCardDTO, BinderDTO } from '@/lib/services/contracts/IBinderService';
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * GET /api/binders/[binderId]/cards
@@ -65,13 +66,7 @@ export async function GET(
 
     // Check visibility access
     const isOwner = requestingUserId && requestingUserId === binder.userId;
-    const level = binder.visibility?.level;
-    const isViewable =
-      level === 'public' ||
-      level === 'unlisted' ||
-      (level === undefined && binder.isPublic);
-
-    if (!isOwner && !isViewable) {
+    if (!canAccessBinder(binder, 'view', requestingUserId)) {
       return NextResponse.json({
         success: false,
         error: 'Access denied: This binder is private'

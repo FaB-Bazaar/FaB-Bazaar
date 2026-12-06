@@ -40,7 +40,7 @@ beforeEach(async () => {
     // public + trade-discoverable (defaults)
     { id: publicBinder, userId: testUserId, name: `pub-${publicBinder}` },
     // private binder — must never surface to non-owners
-    { id: privateBinder, userId: testUserId, name: `priv-${privateBinder}`, isPublic: false },
+    { id: privateBinder, userId: testUserId, name: `priv-${privateBinder}`, visibilityLevel: 'private' },
     // public but opted out of who-has/trade discovery
     { id: optedOutBinder, userId: testUserId, name: `opt-${optedOutBinder}`, allowWhoHas: false },
   ]);

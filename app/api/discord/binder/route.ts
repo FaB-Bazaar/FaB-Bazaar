@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth/multi-auth";
 import { binderService, userService } from "@/lib/services";
+import { canAccessBinder } from '@/lib/binder/visibility';
 
 /**
  * Discord Binder API Route
@@ -114,15 +115,7 @@ async function handleListBinders(
   let accessibleBinders = bindersResult.data;
   if (!isOwnData) {
     console.log('[Discord Binder API] Filtering binders for other user (not own data)');
-    accessibleBinders = bindersResult.data.filter(binder => {
-      // For Discord access, check allowDiscordCommands flag
-      if (binder.visibility?.allowDiscordCommands === true) return true;
-
-      // Legacy: if no visibility field, check isPublic flag
-      if (!binder.visibility && binder.isPublic) return true;
-
-      return false;
-    });
+    accessibleBinders = bindersResult.data.filter(binder => canAccessBinder(binder, 'discord'));
     console.log('[Discord Binder API] After filtering:', accessibleBinders.length, 'accessible binders');
   } else {
     console.log('[Discord Binder API] Showing all binders (own data)');
@@ -182,9 +175,7 @@ async function handleGetBinder(
 
   // Check visibility access for Discord
   const isOwner = requestingUserId === binder.userId;
-  const isViewable =
-    binder.visibility?.allowDiscordCommands === true ||
-    (!binder.visibility && binder.isPublic);
+  const isViewable = canAccessBinder(binder, 'discord');
 
   if (!isOwner && !isViewable) {
     return NextResponse.json({ success: false, error: "Access denied: Discord access not enabled for this binder" }, { status: 403 });

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
 import { siteSettings } from '@/lib/postgres/schema';
 import { invalidate } from '@/lib/cache';
+import { binderOpenToRawSql } from '@/lib/services/postgres/binder/visibility-sql';
 
 export const FEATURED_CARDS_KEY = 'featured_printing_ids';
 export const FEATURED_CACHE_KEY = 'featured_cards';
@@ -35,7 +36,7 @@ async function fetchFeaturedByRarity(rarity: string, limit: number): Promise<str
         JOIN printings p ON i.printing_id = p.printing_id
         JOIN binders b ON i.binder_id = b.id
         WHERE i.for_trade = true
-          AND b.allow_who_has = true
+          AND ${binderOpenToRawSql('whoHas', 'b')}
           AND p.image_url IS NOT NULL
           AND p.rarity = ${rarity}
           AND p.tcg_low >= ${MIN_TCG_LOW}
