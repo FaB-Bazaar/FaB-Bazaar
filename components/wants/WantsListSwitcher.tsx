@@ -2,7 +2,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Lock, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { WantsListSettingsDialog } from "@/components/wants/WantsListSettingsDialog";
+import { WANTS_LIST_PRESETS, type WantsListVisibility } from "@/lib/wants/list-visibility";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,16 +40,23 @@ export interface WantsListTab {
   isDefault: boolean;
   /** Distinct cards on the list. */
   itemCount: number;
+  visibility: WantsListVisibility;
 }
+
+/** How a new list starts out. */
+export type WantsListPresetKey = keyof typeof WANTS_LIST_PRESETS;
 
 interface WantsListSwitcherProps {
   lists: WantsListTab[];
   activeListId: string | null;
   onSelect: (list: WantsListTab) => void;
   /** Resolve with an error message to keep the dialog open, or null on success. */
-  onCreate: (name: string) => Promise<string | null>;
+  onCreate: (name: string, preset: WantsListPresetKey) => Promise<string | null>;
   onRename: (list: WantsListTab, name: string) => Promise<string | null>;
   onDelete: (list: WantsListTab) => Promise<string | null>;
+  onSaveSettings: (list: WantsListTab, visibility: WantsListVisibility) => Promise<string | null>;
+  /** Bump to open the selected list's settings from outside (the share notice). */
+  settingsRequest?: number;
   /** Bump to open the "New list" dialog from outside (the navbar's "New list"). */
   createRequest?: number;
 }
@@ -65,19 +75,24 @@ export function WantsListSwitcher({
   onCreate,
   onRename,
   onDelete,
+  onSaveSettings,
   createRequest = 0,
+  settingsRequest = 0,
 }: WantsListSwitcherProps) {
   const active = lists.find((l) => l.id === activeListId) ?? null;
 
   // "create" | "rename" share one name dialog
   const [nameDialog, setNameDialog] = useState<null | "create" | "rename">(null);
   const [name, setName] = useState("");
+  const [preset, setPreset] = useState<WantsListPresetKey>("public");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const openCreate = () => {
     setName("");
+    setPreset("public");
     setError(null);
     setNameDialog("create");
   };
@@ -86,6 +101,10 @@ export function WantsListSwitcher({
   useEffect(() => {
     if (createRequest > 0) openCreate();
   }, [createRequest]);
+
+  useEffect(() => {
+    if (settingsRequest > 0) setSettingsOpen(true);
+  }, [settingsRequest]);
   const openRename = () => {
     setName(active?.name ?? "");
     setError(null);
@@ -98,7 +117,7 @@ export function WantsListSwitcher({
     if (!trimmed || busy) return;
     setBusy(true);
     const failure =
-      nameDialog === "rename" && active ? await onRename(active, trimmed) : await onCreate(trimmed);
+      nameDialog === "rename" && active ? await onRename(active, trimmed) : await onCreate(trimmed, preset);
     setBusy(false);
     if (failure) {
       setError(failure);
@@ -147,6 +166,14 @@ export function WantsListSwitcher({
                 }`}
               >
                 {selected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                {list.visibility.level === "private" && (
+                  <Lock
+                    data-testid="wants-list-private-icon"
+                    className="h-3.5 w-3.5 shrink-0"
+                    role="img"
+                    aria-label="Private list"
+                  />
+                )}
                 <span>{list.name}</span>
                 <span className="text-sm text-gray-600 dark:text-gray-300 tabular-nums">{list.itemCount}</span>
               </button>
@@ -172,6 +199,10 @@ export function WantsListSwitcher({
                 <DropdownMenuItem onSelect={openRename} className="text-base">
                   <Pencil className="mr-2 h-4 w-4" />
                   Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setSettingsOpen(true)} className="text-base">
+                  <Settings className="mr-2 h-4 w-4" />
+                  Settings
                 </DropdownMenuItem>
                 {!active.isDefault && (
                   <DropdownMenuItem
@@ -225,6 +256,33 @@ export function WantsListSwitcher({
                 autoFocus
                 className="text-base"
               />
+              {nameDialog === "create" && (
+                <RadioGroup
+                  value={preset}
+                  onValueChange={(value) => setPreset(value as WantsListPresetKey)}
+                  aria-label="Who can see this list"
+                  className="pt-2 space-y-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <RadioGroupItem value="public" id="wants-preset-public" className="mt-1" />
+                    <Label htmlFor="wants-preset-public" className="text-base font-normal cursor-pointer">
+                      Public
+                      <span className="block text-sm text-gray-600 dark:text-gray-300">
+                        Anyone can see it, and it counts for trade matching.
+                      </span>
+                    </Label>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <RadioGroupItem value="privateBuyList" id="wants-preset-private" className="mt-1" />
+                    <Label htmlFor="wants-preset-private" className="text-base font-normal cursor-pointer">
+                      Private buy list
+                      <span className="block text-sm text-gray-600 dark:text-gray-300">
+                        Only you can see it. You can change this later in the list&apos;s settings.
+                      </span>
+                    </Label>
+                  </div>
+                </RadioGroup>
+              )}
               {error && (
                 <p role="alert" className="text-sm text-red-700 dark:text-red-400">
                   {error}
@@ -242,6 +300,17 @@ export function WantsListSwitcher({
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Settings */}
+      {active && (
+        <WantsListSettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          listName={active.name}
+          visibility={active.visibility}
+          onSave={(visibility) => onSaveSettings(active, visibility)}
+        />
+      )}
 
       {/* Delete */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>

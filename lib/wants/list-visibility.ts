@@ -100,3 +100,32 @@ export const WANTS_LIST_PRESETS: Record<
     hideValue: true,
   },
 };
+
+/**
+ * Owner-facing notice for "copy / share this list's link": a private list's
+ * link only works for its owner, so say so and name the fix instead of letting
+ * the person they send it to hit "this list is private". Null when the link
+ * works for other people. (Same idea as `shareLinkNotice` for binders.)
+ */
+export function wantsListShareNotice(
+  list: WantsListVisibilityInput
+): { title: string; description: string } | null {
+  if (isViewableLevel(list.visibility?.level)) return null;
+  return {
+    title: 'This list is private',
+    description:
+      'Link copied, but only you can open it. Set the list to Unlisted or Public in its settings so other people can view it.',
+  };
+}
+
+/** One plain line per level, for the settings dialog. */
+export function describeWantsListVisibility(level: WantsListVisibilityLevel): string {
+  switch (level) {
+    case 'public':
+      return 'Anyone can see this list, and it counts for trade matching and "who wants".';
+    case 'unlisted':
+      return 'Only people with the link can open it. It still counts for trade matching and "who wants" unless you switch those off.';
+    case 'private':
+      return 'Only you can see this list. It still counts for your own matches, but nobody else sees or matches against it.';
+  }
+}

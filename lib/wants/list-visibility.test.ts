@@ -11,6 +11,8 @@ import {
   canAccessWantsList,
   normalizeWantsListVisibility,
   WANTS_LIST_PRESETS,
+  wantsListShareNotice,
+  describeWantsListVisibility,
   type WantsListPurpose,
 } from './list-visibility';
 
@@ -96,5 +98,28 @@ describe('WANTS_LIST_PRESETS', () => {
     expect(preset.hideValue).toBe(true);
     const asList = { userId: OWNER, visibility: preset.visibility };
     for (const purpose of PURPOSES) expect(canAccessWantsList(asList, purpose, OTHER)).toBe(false);
+  });
+});
+
+describe('wantsListShareNotice (owner copies the link of a list)', () => {
+  it('says nothing when other people can open the link', () => {
+    expect(wantsListShareNotice(list('public'))).toBeNull();
+    expect(wantsListShareNotice(list('unlisted'))).toBeNull();
+  });
+
+  it('tells the owner a private list\'s link only works for them, and how to fix it', () => {
+    const notice = wantsListShareNotice(list('private'));
+    expect(notice?.title).toMatch(/private/i);
+    expect(notice?.description).toMatch(/only you can open it/i);
+    expect(notice?.description).toMatch(/Unlisted/);
+    expect(notice?.description).toMatch(/Public/);
+  });
+});
+
+describe('describeWantsListVisibility (the one-line summary shown in settings)', () => {
+  it('explains each level in plain words', () => {
+    expect(describeWantsListVisibility('public')).toMatch(/anyone/i);
+    expect(describeWantsListVisibility('unlisted')).toMatch(/link/i);
+    expect(describeWantsListVisibility('private')).toMatch(/only you/i);
   });
 });

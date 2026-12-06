@@ -20,7 +20,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AffiliateDisclosure } from "@/components/shared/AffiliateDisclosure";
 import { WantsHeader } from "@/components/wants/WantsHeader";
 import { WantsFilterSidebar } from "@/components/wants/WantsFilterSidebar";
-import { WantsListSwitcher, type WantsListTab } from "@/components/wants/WantsListSwitcher";
+import { WantsListSwitcher, type WantsListTab, type WantsListPresetKey } from "@/components/wants/WantsListSwitcher";
+import { WANTS_LIST_PRESETS, wantsListShareNotice, type WantsListVisibility } from "@/lib/wants/list-visibility";
+import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { pickActiveList, wantsPageHref, wantsListShareHref } from "@/lib/wants/active-list";
 import {
   consumeNewWantsListRequest,
@@ -51,6 +54,7 @@ const FilterChip = ({ label, isActive, onClick, onRemove }) => (
 
 export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ listId?: string }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -92,6 +96,9 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     window.addEventListener(NEW_WANTS_LIST_EVENT, open);
     return () => window.removeEventListener(NEW_WANTS_LIST_EVENT, open);
   }, []);
+
+  // Bumped to open the selected list's settings (the share notice's button).
+  const [settingsRequest, setSettingsRequest] = useState(0);
 
   // Tell the navbar's Wants menu that the lists changed.
   const announceListsChanged = () => window.dispatchEvent(new Event(WANTS_LISTS_UPDATED_EVENT));
@@ -201,8 +208,8 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     if (list.id !== activeListId) showList(list);
   };
 
-  const handleCreateList = async (name: string): Promise<string | null> => {
-    const result = await wantsClient.createWantsList({ name });
+  const handleCreateList = async (name: string, preset: WantsListPresetKey): Promise<string | null> => {
+    const result = await wantsClient.createWantsList({ name, ...WANTS_LIST_PRESETS[preset] });
     if (!result.success) return result.error || 'Could not create the list';
     const created: WantsListTab = { ...result.data, itemCount: 0 };
     setLists(prev => [...prev, created]);
@@ -216,6 +223,13 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     if (!result.success) return result.error || 'Could not rename the list';
     setLists(prev => prev.map(l => (l.id === list.id ? { ...l, name: result.data.name } : l)));
     announceListsChanged();
+    return null;
+  };
+
+  const handleSaveListSettings = async (list: WantsListTab, visibility: WantsListVisibility): Promise<string | null> => {
+    const result = await wantsClient.updateWantsList(list.id, { visibility });
+    if (!result.success) return result.error || 'Could not save the settings';
+    setLists(prev => prev.map(l => (l.id === list.id ? { ...l, visibility: result.data.visibility } : l)));
     return null;
   };
 
@@ -465,6 +479,21 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
       ? `${window.location.origin}${wantsListShareHref({ id: activeListId })}`
       : `${window.location.origin}/wants/${legacyId}`;
 
+    // A private list's link only works for its owner — say so, with the fix,
+    // so the person they send it to doesn't hit "this list is private".
+    const notice = activeList ? wantsListShareNotice(activeList) : null;
+    if (notice) {
+      toast({
+        ...notice,
+        duration: 10000,
+        action: (
+          <ToastAction altText="Open list settings" onClick={() => setSettingsRequest(n => n + 1)}>
+            Open settings
+          </ToastAction>
+        ),
+      });
+    }
+
     try {
       await navigator.clipboard.writeText(shareUrl);
       setIsShareCopied(true);
@@ -550,7 +579,9 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
           onCreate={handleCreateList}
           onRename={handleRenameList}
           onDelete={handleDeleteList}
+          onSaveSettings={handleSaveListSettings}
           createRequest={createRequest}
+          settingsRequest={settingsRequest}
         />
       )}
 
