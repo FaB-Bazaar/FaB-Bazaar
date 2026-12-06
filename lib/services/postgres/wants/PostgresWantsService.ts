@@ -479,7 +479,7 @@ export class PostgresWantsService implements IWantsService {
       // their lists — a card on several lists is ONE item (summed quantity,
       // highest priority), which is what every caller that does not name a
       // list wants to show.
-      const wants = filters?.wantsListId ? wantsItems : wantsRollup('wants_view');
+      const wants = filters?.wantsListId ? wantsItems : wantsRollup({ alias: 'wants_view' });
 
       const conditions = [eq(wants.userId, userId)];
 
@@ -793,7 +793,7 @@ export class PostgresWantsService implements IWantsService {
    * (only the matching cards are listed), sorted, then paged over USERS.
    * Reads the cross-list rollup, so a printing on several of a user's lists
    * is one card with the summed quantity.
-   * Wants lists are public (/wants/[userId]), so no visibility filter applies.
+   * Only lists open to who-wants are counted (see wantsRollup's `openTo`).
    */
   private async whoWants(
     match: (wants: ReturnType<typeof wantsRollup>) => ReturnType<typeof inArray>,
@@ -802,7 +802,8 @@ export class PostgresWantsService implements IWantsService {
     options: PaginationOptions = {},
   ): AsyncResult<WhoWantsGroupedResultDTO> {
     try {
-      const wants = wantsRollup();
+      // Other people's wants: only the lists open to who-wants count.
+      const wants = wantsRollup({ openTo: 'whoWants' });
       const conditions = [match(wants)];
       if (filters.country) conditions.push(eq(users.countryCode, filters.country.toUpperCase()));
       if (filters.state) conditions.push(eq(users.stateCode, filters.state));

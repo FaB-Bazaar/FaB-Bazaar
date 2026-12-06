@@ -7,11 +7,12 @@
 
 import { eq, and, sql, inArray, gte, exists } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
-import { inventoryItems, users, binders, printings, cards, wantsItems, userFollowedStores } from '@/lib/postgres/schema';
+import { inventoryItems, users, binders, printings, cards, wantsItems, wantsLists, userFollowedStores } from '@/lib/postgres/schema';
 import { allocateToWants, wantKey, type TradeMatchMode } from '@/lib/trade/allocate-wants';
 import { isViewableLevel } from '@/lib/binder/visibility';
 import { binderOpenToSql, binderOpenToRawSql } from '../binder/visibility-sql';
 import { wantsRollup } from '../wants/wants-rollup';
+import { wantsListOpenToSql } from '../wants/wants-list-visibility-sql';
 import { sumOwnedByPrintingId, sumOwnedByCardUniqueId, listBindersByCardUniqueId } from './ownership-queries';
 import type {
   BinderCardHit,
@@ -622,8 +623,10 @@ export class PostgresInventoryService implements IInventoryService {
   ): AsyncResult<UserTradeMatchesDTO> {
     try {
       const [theyHaveYouWant, theyWantYouHave] = await Promise.all([
-        this.matchHolderToWanter(targetUserId, viewerId, mode),
-        this.matchHolderToWanter(viewerId, targetUserId, mode),
+        // My wants: every list of mine counts, private ones included.
+        this.matchHolderToWanter(targetUserId, viewerId, mode, { wanterIsViewer: true }),
+        // Their wants: only their lists open to matching.
+        this.matchHolderToWanter(viewerId, targetUserId, mode, { wanterIsViewer: false }),
       ]);
       return { success: true, data: { theyHaveYouWant, theyWantYouHave } };
     } catch (error) {
@@ -634,11 +637,16 @@ export class PostgresInventoryService implements IInventoryService {
     }
   }
 
-  /** `holderId`'s tradeable rows that `wanterId` wants, allocated to the wants. */
+  /**
+   * `holderId`'s tradeable rows that `wanterId` wants, allocated to the wants.
+   * When the wanter is NOT the person looking, only the wanter's lists that
+   * are open to matching count (a private list counts only for its owner).
+   */
   private async matchHolderToWanter(
     holderId: string,
     wanterId: string,
-    mode: TradeMatchMode
+    mode: TradeMatchMode,
+    { wanterIsViewer }: { wanterIsViewer: boolean }
   ): Promise<UserTradeCardDTO[]> {
     const wantRows = await db
       .select({
@@ -648,6 +656,12 @@ export class PostgresInventoryService implements IInventoryService {
       })
       .from(wantsItems)
       .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+      .innerJoin(
+        wantsLists,
+        wanterIsViewer
+          ? eq(wantsLists.id, wantsItems.wantsListId)
+          : and(eq(wantsLists.id, wantsItems.wantsListId), wantsListOpenToSql('matching'))
+      )
       .where(eq(wantsItems.userId, wanterId));
     if (wantRows.length === 0) return [];
 
@@ -758,8 +772,9 @@ export class PostgresInventoryService implements IInventoryService {
 
       // Q2: Store followers who want items I have forTrade
       // quantity = how many *I* have forTrade (from my inventory_items)
-      // Reads the cross-list rollup: one row per (person, printing).
-      const theirWants = wantsRollup('their_wants');
+      // Reads the cross-list rollup: one row per (person, printing). These are
+      // OTHER people's wants, so only their lists open to matching count.
+      const theirWants = wantsRollup({ alias: 'their_wants', openTo: 'matching' });
       const theyWantRows = await db
         .select({
           userId: users.id,
@@ -882,7 +897,7 @@ export class PostgresInventoryService implements IInventoryService {
       // The viewer's wants (added up across their lists) joined to
       // store-followers' for-trade inventory.
       // One row per (wanted printing × owner × matching binder holding it).
-      const myWants = wantsRollup('my_wants');
+      const myWants = wantsRollup({ alias: 'my_wants' });
       const rows = await db
         .select({
           printingId: myWants.printingId,

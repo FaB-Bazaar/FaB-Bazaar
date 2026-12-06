@@ -14,9 +14,11 @@
  * - id:          a stable representative row id (the oldest copy's)
  * - addedAt / updatedAt: first added / last changed across the lists
  */
-import { sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
-import { wantsItems } from '@/lib/postgres/schema';
+import { wantsItems, wantsLists } from '@/lib/postgres/schema';
+import type { WantsListPurpose } from '@/lib/wants/list-visibility';
+import { wantsListOpenToSql } from './wants-list-visibility-sql';
 
 /** Every value of the `priority` database type. `urgent` is defined but unused. */
 export type WantPriority = 'urgent' | 'high' | 'medium' | 'low';
@@ -38,7 +40,14 @@ export function priorityRankSql(column: unknown): SQL<number> {
 // The computed columns carry unique SQL names (wanted_quantity, …) because an
 // outer query refers to them unqualified, where a plain "quantity" would be
 // ambiguous next to inventory_items.quantity.
-export function wantsRollup(alias = 'wants_rollup') {
+//
+// `openTo` is WHO the wants are being shown to:
+//   - omitted: the owner's own view — every list counts
+//   - a purpose: someone else, for that use — only the lists open to it count
+//     (a private list counts only for its owner)
+// Pass it whenever the rows can belong to a user other than the caller.
+export function wantsRollup(options: { alias?: string; openTo?: WantsListPurpose } = {}) {
+  const { alias = 'wants_rollup', openTo } = options;
   return db
     .select({
       userId: wantsItems.userId,
@@ -52,6 +61,12 @@ export function wantsRollup(alias = 'wants_rollup') {
       updatedAt: sql<Date>`max(${wantsItems.updatedAt})`.mapWith(wantsItems.updatedAt).as('want_updated_at'),
     })
     .from(wantsItems)
+    .innerJoin(
+      wantsLists,
+      openTo
+        ? and(eq(wantsLists.id, wantsItems.wantsListId), wantsListOpenToSql(openTo))
+        : eq(wantsLists.id, wantsItems.wantsListId)
+    )
     .groupBy(wantsItems.userId, wantsItems.printingId)
     .as(alias);
 }
