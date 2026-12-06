@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/services', () => ({
   wantsService: {
     listWantsLists: vi.fn(),
+    getWantsList: vi.fn(),
     createWantsList: vi.fn(),
     updateWantsList: vi.fn(),
     deleteWantsList: vi.fn(),
@@ -17,12 +18,13 @@ vi.mock('@/lib/auth/multi-auth', () => ({ authenticateRequest: vi.fn() }));
 
 // Import AFTER mocks (vi.mock is hoisted)
 import { GET, POST } from './route';
-import { PATCH, DELETE } from './[listId]/route';
+import { GET as GET_ONE, PATCH, DELETE } from './[listId]/route';
 import { POST as MOVE } from './[listId]/move/route';
 import { wantsService } from '@/lib/services';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
 
 const mockList = vi.mocked(wantsService.listWantsLists);
+const mockGetOne = vi.mocked(wantsService.getWantsList);
 const mockCreate = vi.mocked(wantsService.createWantsList);
 const mockUpdate = vi.mocked(wantsService.updateWantsList);
 const mockDelete = vi.mocked(wantsService.deleteWantsList);
@@ -97,6 +99,42 @@ describe('POST /api/wants/lists', () => {
     mockCreate.mockResolvedValue({ success: false, error: 'A wants list needs a name' } as any);
     const res = await POST(req('/api/wants/lists', 'POST', { name: '   ' }));
     expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /api/wants/lists/[listId] (one address for owner and visitors)', () => {
+  it('returns the list and says the caller owns it', async () => {
+    mockGetOne.mockResolvedValue({ success: true, data: { ...LIST, userId: 'u1' } } as any);
+
+    const res = await GET_ONE(req('/api/wants/lists/l1'), params('l1'));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { list: { ...LIST, userId: 'u1' }, isOwner: true } });
+    expect(mockGetOne).toHaveBeenCalledWith('l1', 'u1');
+  });
+
+  it('returns a viewable list to a signed-out visitor, not as owner', async () => {
+    mockAuth.mockResolvedValue({ success: false, error: 'no session' } as any);
+    mockGetOne.mockResolvedValue({ success: true, data: { ...LIST, userId: 'owner' } } as any);
+
+    const res = await GET_ONE(req('/api/wants/lists/l1'), params('l1'));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.data.isOwner).toBe(false);
+    expect(mockGetOne).toHaveBeenCalledWith('l1', undefined);
+  });
+
+  it('403s on a private list that is not the caller\'s', async () => {
+    mockGetOne.mockResolvedValue({ success: false, error: 'Access denied: This wants list is private' } as any);
+    const res = await GET_ONE(req('/api/wants/lists/l1'), params('l1'));
+    expect(res.status).toBe(403);
+  });
+
+  it('404s when there is no such list', async () => {
+    mockGetOne.mockResolvedValue({ success: true, data: null } as any);
+    const res = await GET_ONE(req('/api/wants/lists/l1'), params('l1'));
+    expect(res.status).toBe(404);
   });
 });
 

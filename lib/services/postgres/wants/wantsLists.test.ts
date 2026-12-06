@@ -249,3 +249,40 @@ describe('list visibility settings', () => {
     expect(created.success).toBe(false);
   });
 });
+
+describe('getWantsList (one list by ID, for a given viewer)', () => {
+  it('returns the list to its owner, whatever its visibility', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Secret', visibility: { level: 'private' } }));
+    const found = ok(await service.getWantsList(list.id, me));
+    expect(found).toMatchObject({ id: list.id, name: 'Secret', userId: me });
+  });
+
+  it('returns a public or unlisted list to anyone, signed in or not', async () => {
+    const open = ok(await service.createWantsList(me, { name: 'Open' }));
+    const linkOnly = ok(await service.createWantsList(me, { name: 'Link only', visibility: { level: 'unlisted' } }));
+
+    expect(ok(await service.getWantsList(open.id, someoneElse))?.id).toBe(open.id);
+    expect(ok(await service.getWantsList(open.id))?.id).toBe(open.id);
+    expect(ok(await service.getWantsList(linkOnly.id))?.id).toBe(linkOnly.id);
+  });
+
+  it('denies a private list to everyone else', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Secret', visibility: { level: 'private' } }));
+
+    const asStranger = await service.getWantsList(list.id, someoneElse);
+    expect(asStranger.success).toBe(false);
+    if (!asStranger.success) expect(asStranger.error).toMatch(/private/i);
+
+    expect((await service.getWantsList(list.id)).success).toBe(false);
+  });
+
+  it('returns null for an ID that is not a list', async () => {
+    expect(ok(await service.getWantsList('00000000-0000-0000-0000-000000000000', me))).toBeNull();
+  });
+
+  it('includes the card counts', async () => {
+    const list = ok(await service.createWantsList(me, { name: 'Counted' }));
+    await want(me, p1, { quantity: 3, wantsListId: list.id });
+    expect(ok(await service.getWantsList(list.id, me))).toMatchObject({ itemCount: 1, totalQuantity: 3 });
+  });
+});

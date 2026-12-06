@@ -494,6 +494,14 @@ export interface IWantsService {
   /** The user's lists, Main first then by name, with card counts. Creates Main if missing. */
   listWantsLists(userId: string, options?: { includeArchived?: boolean }): AsyncResult<WantsListDTO[]>;
 
+  /**
+   * One list by its ID, as `viewerId` sees it. The owner always gets it;
+   * anyone else only when it is public or unlisted — a private list fails
+   * with an "Access denied" error (same convention as getBinder). Null when
+   * there is no such list.
+   */
+  getWantsList(listId: string, viewerId?: string): AsyncResult<WantsListDTO | null>;
+
   /** Create a named list. The slug is derived from the name and unique per user. */
   createWantsList(userId: string, data: CreateWantsListDTO): AsyncResult<WantsListDTO>;
 

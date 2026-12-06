@@ -1,9 +1,11 @@
 /**
- * Which wants list the owner page (/wants) shows, and its address.
- * Pure, so the page and tests share it.
+ * Which wants list the owner's page shows, and each list's address.
+ * Pure, so the pages and tests share it.
  *
- * A list is addressed by its ID — globally unique, like `/binder/<id>` —
- * never by its name or slug, which are only unique per user.
+ * Like binders, a list has ONE address — `/wants/list/<id>` — for its owner
+ * (editable) and for visitors (read-only), by its globally unique ID, never by
+ * its name or slug (only unique per user). `/wants` is the owner's shortcut to
+ * their Main list.
  */
 
 interface ListRef {
@@ -12,7 +14,7 @@ interface ListRef {
 }
 
 /**
- * The list whose ID is in `?list=<id>`; Main when none is given or the ID is
+ * The list with the asked-for ID; Main when none is asked for or the ID is
  * not one of the lists (deleted, or someone else's); the first list if there
  * is no Main; null with no lists.
  */
@@ -25,7 +27,12 @@ export function pickActiveList<T extends ListRef>(lists: T[], listId: string | n
   return lists.find((l) => l.isDefault) ?? lists[0];
 }
 
-/** Main keeps the plain /wants address; any other list is addressed by ID. */
+/** The address anyone can open for a list — Main included. */
+export function wantsListShareHref(list: Pick<ListRef, 'id'>): string {
+  return `/wants/list/${encodeURIComponent(list.id)}`;
+}
+
+/** Where the OWNER goes when they pick a list: Main keeps the plain /wants. */
 export function wantsPageHref(list: ListRef): string {
-  return list.isDefault ? '/wants' : `/wants?list=${encodeURIComponent(list.id)}`;
+  return list.isDefault ? '/wants' : wantsListShareHref(list);
 }

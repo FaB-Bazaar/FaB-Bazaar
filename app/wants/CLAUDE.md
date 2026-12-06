@@ -4,12 +4,15 @@ Wants list pages: a user's "cards I'm looking for" feature, with an owner view a
 
 ## Routes
 
-| Path | File | Auth | Purpose |
-|------|------|------|---------|
-| `/wants` | `page.tsx` | Session required | Owner view — manage your own wants list (add / edit quantity / change priority / remove) |
-| `/wants/[userId]` | `[userId]/page.tsx` | Public | Read-only view of any user's list with a "shopping cart" selection sidebar for buyers |
+| Path | File | Who | Shows |
+|------|------|-----|-------|
+| `/wants` | `page.tsx` | Signed-in user | Their Main list, editable (`OwnerWantsView`) |
+| `/wants/list/[listId]` | `list/[listId]/page.tsx` | Anyone | ONE address per list, like `/binder/[binderId]`: the owner gets the editable `OwnerWantsView`, anyone else the read-only `SharedWantsView`; a private list shows "This wants list is private"; an unknown ID "not found" |
+| `/wants/[userId]` | `[userId]/page.tsx` | Anyone | That person's wants by user ID: every list the viewer may see, added up (`SharedWantsView`). The pre-lists share link — still works |
 
-Both pages are `"use client"` and fetch data on mount. There is no SSR for these routes.
+The pages are thin wrappers; the two views live in `components/wants/OwnerWantsView.tsx` and `components/wants/SharedWantsView.tsx`. All are `"use client"` and fetch on mount. There is no SSR for these routes.
+
+**A list is addressed by its ID in every URL — never by name or slug**, which are only unique per user (the slug stays as metadata for Discord/MCP lookups scoped to a user). `lib/wants/active-list.ts`: `wantsListShareHref` (the address anyone can open, Main included) and `wantsPageHref` (where the owner goes when they pick a list — Main keeps `/wants`). `/wants/list/[listId]` asks `GET /api/wants/lists/[listId]`, which answers for whoever is asking and says whether they own the list.
 
 ## Data flow
 
@@ -25,7 +28,7 @@ page.tsx ──► wantsClient.* ──► /api/wants/* ──► wantsService (
 
 Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. The database, service, API and the OWNER page are list-aware; the shared page still shows one combined list.
 
-- **Owner page works on one list at a time.** `/wants` shows Main; `/wants?list=<listId>` shows another list (an ID that is not one of the owner's lists falls back to Main) — `pickActiveList` / `wantsPageHref` in `lib/wants/active-list.ts`. **Lists are addressed by ID in every URL, like `/binder/<id>` — never by name or slug**, which are only unique per user (the slug stays as metadata for Discord/MCP lookups scoped to a user). The address is read from `window.location` and updated with `history.replaceState`, not `useSearchParams` (no Suspense boundary needed). `components/wants/WantsListSwitcher` is the row of tabs (selected = check + top border): pick, "New list", and rename / delete for the selected list (no delete on Main). Every item call passes the active list id; cards from `GET /api/wants` carry `wantsListId`, which `WantsCard` (printing swap) and the acquire sheet pass through. With a single list the title stays "My Wants List"; with several it is the list's name. If the lists fail to load, the page falls back to the combined view.
+- **`OwnerWantsView` works on one list** (`listId` prop; omitted = Main). `components/wants/WantsListSwitcher` is the row of tabs (selected = check + top border): pick, "New list", and rename / delete for the selected list (no delete on Main). Picking a list is a navigation to its address. Every item call passes the active list id; cards from `GET /api/wants` carry `wantsListId`, which `WantsCard` (printing swap) and the acquire sheet pass through. With a single list the title stays "My Wants List"; with several it is the list's name. Share copies the list's own address. If the lists fail to load, the view falls back to the combined one.
 
 - **Main list.** Every user has exactly one default list ("Main"; partial unique index). A wants item written WITHOUT a list lands there — the service resolves it, and a database trigger does the same for any direct insert. Main cannot be deleted or archived.
 - **One printing per LIST**, not per user (`unique_wants_list_printing`). An item's list must belong to the item's user (composite foreign key); deleting a list deletes its items.
@@ -39,7 +42,7 @@ Wants live in named lists: `users → wants_lists → wants_items`, the way inve
 - **List visibility: a private list counts only for its owner.** Rules live in `lib/wants/list-visibility.ts` (`canAccessWantsList(list, purpose, viewerId)`; purposes `view`, `whoWants`, `matching`, `discord`; presets; request validation) with a SQL twin in `lib/services/postgres/wants/wants-list-visibility-sql.ts`. Unlike binders, EVERY use by someone else needs a viewable level (public/unlisted) AND that use's flag. There is no `is_public` twin and no cross-field fixing: a private list is closed whatever its switches say.
 - **Say who is looking.** Reads take the viewer: `getUserWants(userId, { viewerId, purpose })`, `getTotalWantsQuantity(userId, viewerId)`, `countUserWants(userId, viewerId)`, `getAllWantsForUser(userId, viewerId)`, and `wantsRollup({ openTo })`. The default is the STRICT one — no viewer means "someone else": only lists open to the purpose count. A caller reading the signed-in user's own wants must pass their id as `viewerId`, or their private lists are hidden from them. `/api/wants/user/[userId]` reads the session for this (the owner sees all their lists on the shared page); the Discord bot calls it with `?purpose=discord`.
 - **Setting visibility**: `POST /api/wants/lists` and `PATCH /api/wants/lists/[listId]` accept `visibility: { level, allowInMatching, allowWhoWants, allowDiscordCommands }` and `hideValue`. Main can be made private.
-- **Not done yet**: `hideValue` is stored and settable but nothing strips values for other viewers yet (do it where list totals are shown, like binders). No UI sets a list's visibility yet. The shared page and Share button have no per-list link. The navbar has no wants-lists entry.
+- **Not done yet**: `hideValue` is stored and settable but nothing strips values for other viewers yet (do it where list totals are shown, like binders). No UI sets a list's visibility yet. `/wants/list/[listId]` has no link-preview (Open Graph) metadata — only `/wants/[userId]` has a layout for that. The navbar has no wants-lists entry.
 
 ## Card model (UI shape)
 

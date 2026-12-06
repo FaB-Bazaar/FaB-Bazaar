@@ -44,7 +44,7 @@ import type {
 import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/common';
 import { wantsRollup, priorityRank, priorityRankSql } from './wants-rollup';
 import { wantsListOpenToSql } from './wants-list-visibility-sql';
-import { normalizeWantsListVisibility, type WantsListPurpose } from '@/lib/wants/list-visibility';
+import { canAccessWantsList, normalizeWantsListVisibility, type WantsListPurpose } from '@/lib/wants/list-visibility';
 import { v4 as uuidv4 } from 'uuid';
 
 export class PostgresWantsService implements IWantsService {
@@ -1102,6 +1102,31 @@ export class PostgresWantsService implements IWantsService {
       };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Failed to list wants lists' };
+    }
+  }
+
+  async getWantsList(listId: string, viewerId?: string): AsyncResult<WantsListDTO | null> {
+    try {
+      const [row] = await db
+        .select({
+          list: wantsLists,
+          itemCount: sql<number>`count(${wantsItems.id})::int`,
+          totalQuantity: sql<number>`coalesce(sum(${wantsItems.quantity}), 0)::int`,
+        })
+        .from(wantsLists)
+        .leftJoin(wantsItems, eq(wantsItems.wantsListId, wantsLists.id))
+        .where(eq(wantsLists.id, listId))
+        .groupBy(wantsLists.id);
+
+      if (!row) return { success: true, data: null };
+
+      const dto = this.mapToWantsListDTO(row.list, { itemCount: row.itemCount, totalQuantity: row.totalQuantity });
+      if (!canAccessWantsList(dto, 'view', viewerId)) {
+        return { success: false, error: 'Access denied: This wants list is private' };
+      }
+      return { success: true, data: dto };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to get wants list' };
     }
   }
 

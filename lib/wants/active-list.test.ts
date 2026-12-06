@@ -1,30 +1,32 @@
 /**
- * Unit tests: which wants list the owner page shows for a given ?list= value.
- * Lists are addressed by their ID (like binders), never by name.
+ * Unit tests: which wants list the owner's page shows, and each list's
+ * address. Like binders, a list has ONE address — /wants/list/<id> — for its
+ * owner and for visitors, by ID and never by name. /wants is the owner's
+ * shortcut to their Main list.
  */
 import { describe, it, expect } from 'vitest';
-import { pickActiveList, wantsPageHref } from './active-list';
+import { pickActiveList, wantsPageHref, wantsListShareHref } from './active-list';
 
 const main = { id: 'id-main', slug: 'main', name: 'Main', isDefault: true };
 const cube = { id: 'id-cube', slug: 'cube', name: 'Cube', isDefault: false };
 const kano = { id: 'id-kano', slug: 'kano-deck', name: 'Kano Deck', isDefault: false };
 
 describe('pickActiveList', () => {
-  it('shows the list whose ID is in the URL', () => {
+  it('shows the list whose ID was asked for', () => {
     expect(pickActiveList([main, cube, kano], 'id-cube')).toBe(cube);
   });
 
-  it('does not treat a list NAME in the URL as an address', () => {
+  it('does not treat a list NAME as an address', () => {
     expect(pickActiveList([main, cube, kano], 'cube')).toBe(main);
     expect(pickActiveList([main, cube, kano], 'kano-deck')).toBe(main);
   });
 
-  it('shows Main when the URL names no list', () => {
+  it('shows Main when no list is asked for (/wants)', () => {
     expect(pickActiveList([cube, main, kano], null)).toBe(main);
     expect(pickActiveList([cube, main, kano], '')).toBe(main);
   });
 
-  it('falls back to Main when the URL has an ID that is not one of the lists (deleted, someone else\'s)', () => {
+  it('falls back to Main when the ID is not one of the lists (deleted, someone else\'s)', () => {
     expect(pickActiveList([main, cube], 'id-gone')).toBe(main);
   });
 
@@ -37,12 +39,22 @@ describe('pickActiveList', () => {
   });
 });
 
-describe('wantsPageHref', () => {
+describe('wantsPageHref (where the owner goes when they pick a list)', () => {
   it('keeps the plain /wants address for Main', () => {
     expect(wantsPageHref(main)).toBe('/wants');
   });
 
-  it('addresses any other list by its ID', () => {
-    expect(wantsPageHref(kano)).toBe('/wants?list=id-kano');
+  it('sends any other list to its own address', () => {
+    expect(wantsPageHref(kano)).toBe('/wants/list/id-kano');
+  });
+});
+
+describe('wantsListShareHref (the address anyone can open)', () => {
+  it('is the list\'s own address, by ID', () => {
+    expect(wantsListShareHref(kano)).toBe('/wants/list/id-kano');
+  });
+
+  it('gives Main its own address too — /wants only works for the owner', () => {
+    expect(wantsListShareHref(main)).toBe('/wants/list/id-main');
   });
 });

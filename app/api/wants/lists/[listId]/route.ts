@@ -1,12 +1,39 @@
-// /api/wants/lists/[listId] — one of the signed-in user's wants lists.
+// /api/wants/lists/[listId]
+//   GET    one list by ID, for whoever is asking (the owner, or anyone when
+//          the list is public/unlisted) + whether the caller owns it. This is
+//          what lets /wants/list/[listId] be ONE address for owner and visitors.
+// The rest are for the signed-in user's own lists:
 //   PATCH  { name?, description?, pinnedInNav?, archived?, visibility?, hideValue? }
 //   DELETE (never the Main list; its cards go with it)
 import { NextRequest, NextResponse } from 'next/server';
 import { wantsService } from '@/lib/services';
+import { authenticateRequest } from '@/lib/auth/multi-auth';
 import type { UpdateWantsListDTO } from '@/lib/services/contracts/IWantsService';
 import { listFailure, readJson, readVisibility, requireUser } from '../_shared';
 
 type Params = { params: Promise<{ listId: string }> };
+
+export async function GET(request: NextRequest, { params }: Params) {
+  const { listId } = await params;
+
+  // Signed out is fine: a public or unlisted list is readable by anyone.
+  const auth = await authenticateRequest(request, {}, { allowOAuth: true });
+  const viewerId = auth.success ? auth.userId : undefined;
+
+  const result = await wantsService.getWantsList(listId, viewerId);
+  if (!result.success) {
+    const denied = /access denied/i.test(result.error);
+    return NextResponse.json({ success: false, error: result.error }, { status: denied ? 403 : 500 });
+  }
+  if (!result.data) {
+    return NextResponse.json({ success: false, error: 'Wants list not found' }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    success: true,
+    data: { list: result.data, isOwner: !!viewerId && viewerId === result.data.userId },
+  });
+}
 
 export async function PATCH(request: NextRequest, { params }: Params) {
   const { listId } = await params;
