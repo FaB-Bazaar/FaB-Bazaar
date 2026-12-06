@@ -1,5 +1,6 @@
 // app/api/mcp/tool/getWants.ts - MCP tool for retrieving wants list contents
 import { mcpFetch, getMcpApiBaseUrl } from '@/lib/mcp-fetch';
+import { resolveWantsListParam, WANTS_LIST_PARAMS } from './wantsLists';
 
 export const getWantsTool = {
   name: 'get_wants',
@@ -43,6 +44,7 @@ Retrieve the contents of your wants list with pagination, search, and filtering 
         enum: ['high', 'medium', 'low'],
         description: 'Optional priority filter (high, medium, low)'
       },
+      ...WANTS_LIST_PARAMS,
       showDetails: {
         type: 'boolean',
         default: true,
@@ -90,6 +92,14 @@ Retrieve the contents of your wants list with pagination, search, and filtering 
       if (priority && ['high', 'medium', 'low'].includes(priority.toLowerCase())) {
         queryParams.append('priority', priority.toLowerCase());
       }
+
+      // One list when the call names it (only then is it looked up); without
+      // one, every list added up — a card on several lists appears once.
+      const listChoice = await resolveWantsListParam(params, tokenToUse);
+      if (!listChoice.ok) {
+        return { success: false, error: listChoice.error };
+      }
+      if (listChoice.list) queryParams.append('listId', listChoice.list.id);
 
       const url = `${endpoint}?${queryParams.toString()}`;
 

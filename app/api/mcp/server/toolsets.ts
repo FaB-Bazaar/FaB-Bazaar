@@ -28,6 +28,8 @@ export const LITE_TOOLSET: ReadonlySet<string> = new Set([
   'add_to_binder',
   'remove_from_binder',
   'get_wants',
+  'list_wants_lists',
+  'create_wants_list',
   'add_to_wants',
   'remove_from_wants',
   'who_has',

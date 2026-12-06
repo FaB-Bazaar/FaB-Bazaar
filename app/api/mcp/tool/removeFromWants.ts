@@ -1,5 +1,6 @@
 // app/api/mcp/tool/removeFromWants.ts
 import { mcpFetch, getMcpApiBaseUrl } from '@/lib/mcp-fetch';
+import { resolveWantsListParam, WANTS_LIST_PARAMS } from './wantsLists';
 
 export const removeFromWantsTool = {
   name: 'remove_from_wants',
@@ -60,7 +61,8 @@ identity is enforced server-side from your auth token.
           },
           required: ['printingId']
         }
-      }
+      },
+      ...WANTS_LIST_PARAMS,
     },
     required: ['printings']
   },
@@ -86,13 +88,21 @@ identity is enforced server-side from your auth token.
         };
       }
 
+      // Which list (only looked up when the call names one). Without one the
+      // card comes off its only list, or Main when it is on several.
+      const listChoice = await resolveWantsListParam(params, tokenToUse);
+      if (!listChoice.ok) {
+        return { success: false, error: listChoice.error };
+      }
+      const targetList = listChoice.list;
+
       const response = await mcpFetch(`${API_BASE_URL}/api/wants/remove`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${tokenToUse}`
         },
-        body: JSON.stringify({ printings })
+        body: JSON.stringify({ printings, ...(targetList ? { wantsListId: targetList.id } : {}) })
       });
 
       if (!response.ok) {
@@ -112,7 +122,7 @@ identity is enforced server-side from your auth token.
       const total = printings.length;
       return {
         success: true,
-        message: `✅ Successfully removed ${total} item${total !== 1 ? 's' : ''} from your wants list`
+        message: `✅ Successfully removed ${total} item${total !== 1 ? 's' : ''} from ${targetList ? `the "${targetList.name}" wants list` : 'your wants list'}`
       };
 
     } catch (error) {

@@ -25,6 +25,7 @@ import { getBinderTool, shapeForMcpApp } from '../tool/getBinder';
 import { listBindersTool } from '../tool/listBinders';
 import { getWantsTool, shapeWantsForMcp } from '../tool/getWants';
 import { updateWantsTool } from '../tool/updateWants';
+import { listWantsListsTool, createWantsListTool } from '../tool/wantsLists';
 import { whoHasTool } from '../tool/whoHas';
 
 // Import curation tools (curator/admin only)
@@ -646,6 +647,16 @@ FACET TAGS — three different things share the word "tag":
                 name: removeFromWantsTool.name,
                 description: removeFromWantsTool.description,
                 inputSchema: removeFromWantsTool.parameters
+              },
+              {
+                name: listWantsListsTool.name,
+                description: listWantsListsTool.description,
+                inputSchema: listWantsListsTool.parameters
+              },
+              {
+                name: createWantsListTool.name,
+                description: createWantsListTool.description,
+                inputSchema: createWantsListTool.parameters
               },
               {
                 name: listBindersTool.name,
@@ -1643,6 +1654,33 @@ The new tool provides the same functionality with better guidance for proper wor
           }
         }
 
+        if (toolName === 'list_wants_lists' || toolName === 'create_wants_list') {
+          const tool = toolName === 'list_wants_lists' ? listWantsListsTool : createWantsListTool;
+          try {
+            const result: any = await tool.handler(toolInput, authenticatedUser, bearerToken);
+            return NextResponse.json({
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [{ type: 'text', text: result.success ? result.message : `Error: ${result.error}` }],
+                ...(result.success && result.data ? { structuredContent: result.data } : {}),
+                isError: !result.success
+              }
+            }, { headers: corsHeaders() });
+          } catch (err) {
+            console.error(`💥 ${toolName} tool error:`, err);
+            return NextResponse.json({
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: -32000,
+                message: `${toolName} failed`,
+                error: err instanceof Error ? err.message : 'Unknown error'
+              }
+            }, { headers: corsHeaders() });
+          }
+        }
+
         if (toolName === 'add_to_wants') {
           if (DEBUG_MCP) console.log('📝 Executing add_to_wants');
 
@@ -1656,10 +1694,13 @@ The new tool provides the same functionality with better guidance for proper wor
                 content: [
                   {
                     type: 'text',
-                    text: result.message || 'Wants list update completed'
+                    // A tool-level failure (e.g. no such wants list) must read as one
+                    text: result.success === false
+                      ? `Error: ${result.error || 'Could not update the wants list'}`
+                      : result.message || 'Wants list update completed'
                   }
                 ],
-                isError: false,
+                isError: result.success === false,
                 ...result
               }
             }, { headers: corsHeaders() });
@@ -2069,7 +2110,8 @@ The new tool provides the same functionality with better guidance for proper wor
       - search_printings (🔍 find cards, look up printings — returns printing_id + card_unique_id)
       - identify_cards (📸 match the cards you read in a photo to printings — read-only)
       - add_to_binder / remove_from_binder / list_binders / get_binder
-      - add_to_wants / remove_from_wants / get_wants
+      - add_to_wants / remove_from_wants / get_wants (optional listName / listId)
+      - list_wants_lists / create_wants_list
       - who_has (find card owners — use card_unique_id for any version, printing_id for a specific version)
       - get_article / add_article_section / update_article_section
       - list_decks / get_deck / create_deck / add_cards_to_deck / remove_cards_from_deck / update_deck / save_deck_matchup
@@ -2400,7 +2442,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     error: "MCP server expects POST requests with JSON-RPC format",
     version: "4.0.0",
-    capabilities: ["OAuth 2.1 Bearer tokens", "read_mandatory_constants_first", "search_printings", "identify_cards", "list_binders", "get_binder", "add_to_binder", "remove_from_binder", "get_wants", "add_to_wants", "remove_from_wants", "who_has", "get_article", "list_articles", "add_article_section", "update_article_section", "get_decks_to_beat", "get_deckbuilding_guide", "list_decks", "get_deck", "create_deck", "add_cards_to_deck", "remove_cards_from_deck", "update_deck", "save_deck_matchup", "add_game_result"],
+    capabilities: ["OAuth 2.1 Bearer tokens", "read_mandatory_constants_first", "search_printings", "identify_cards", "list_binders", "get_binder", "add_to_binder", "remove_from_binder", "list_wants_lists", "create_wants_list", "get_wants", "add_to_wants", "remove_from_wants", "who_has", "get_article", "list_articles", "add_article_section", "update_article_section", "get_decks_to_beat", "get_deckbuilding_guide", "list_decks", "get_deck", "create_deck", "add_cards_to_deck", "remove_cards_from_deck", "update_deck", "save_deck_matchup", "add_game_result"],
     hint: "Use POST with JSON-RPC. Read fab://constants once per session, then use search_printings for all card lookups.",
     authMethods: ["Bearer <oauth_token>"],
     workflow: "read_mandatory_constants_first({uri:'fab://constants'}) → search_printings → add_to_binder / add_to_wants / add_cards_to_deck",

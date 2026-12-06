@@ -1,0 +1,190 @@
+/**
+ * Unit tests: wants LISTS across the MCP tools.
+ *  - list_wants_lists / create_wants_list
+ *  - add_to_wants, remove_from_wants and get_wants take an optional list
+ *    (by name or ID); without one they behave exactly as before
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('@/lib/mcp-fetch', () => ({
+  getMcpApiBaseUrl: () => 'http://localhost:3000',
+  mcpFetch: vi.fn(),
+}));
+
+import { listWantsListsTool, createWantsListTool } from './wantsLists';
+import { updateWantsTool } from './updateWants';
+import { removeFromWantsTool } from './removeFromWants';
+import { getWantsTool } from './getWants';
+import { mcpFetch } from '@/lib/mcp-fetch';
+
+const mockFetch = vi.mocked(mcpFetch);
+
+function jsonResponse(body: any, ok = true, status = 200): Response {
+  return { ok, status, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response;
+}
+
+const LISTS = [
+  { id: 'id-main', name: 'Main', slug: 'main', isDefault: true, itemCount: 13, totalQuantity: 30, visibility: { level: 'public' } },
+  { id: 'id-kano', name: 'Kano Deck', slug: 'kano-deck', isDefault: false, itemCount: 4, totalQuantity: 9, visibility: { level: 'private' } },
+];
+const listsResponse = () => jsonResponse({ success: true, data: LISTS });
+const USER = { mcpToken: 'tok' };
+
+const urlOf = (call: any[]) => String(call[0]);
+const bodyOf = (call: any[]) => JSON.parse(call[1]?.body ?? '{}');
+
+beforeEach(() => {
+  mockFetch.mockReset();
+});
+
+describe('list_wants_lists', () => {
+  it('returns each list with its counts, visibility and address', async () => {
+    mockFetch.mockResolvedValueOnce(listsResponse());
+
+    const result: any = await listWantsListsTool.handler({}, USER);
+
+    expect(result.success).toBe(true);
+    expect(urlOf(mockFetch.mock.calls[0])).toBe('http://localhost:3000/api/wants/lists');
+    expect(result.data.lists).toEqual([
+      { id: 'id-main', name: 'Main', isDefault: true, cards: 13, copies: 30, visibility: 'public', url: 'https://fabbazaar.app/wants/list/id-main' },
+      { id: 'id-kano', name: 'Kano Deck', isDefault: false, cards: 4, copies: 9, visibility: 'private', url: 'https://fabbazaar.app/wants/list/id-kano' },
+    ]);
+    expect(result.message).toContain('Kano Deck');
+  });
+
+  it('fails without a token', async () => {
+    const result: any = await listWantsListsTool.handler({}, {});
+    expect(result.success).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('create_wants_list', () => {
+  it('creates a public list by default', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'id-new', name: 'Cube', isDefault: false, visibility: { level: 'public' } } }));
+
+    const result: any = await createWantsListTool.handler({ name: 'Cube' }, USER);
+
+    expect(result.success).toBe(true);
+    expect(urlOf(mockFetch.mock.calls[0])).toBe('http://localhost:3000/api/wants/lists');
+    expect(mockFetch.mock.calls[0][1]?.method).toBe('POST');
+    expect(bodyOf(mockFetch.mock.calls[0])).toEqual({ name: 'Cube' });
+    expect(result.data.list).toMatchObject({ id: 'id-new', name: 'Cube', url: 'https://fabbazaar.app/wants/list/id-new' });
+  });
+
+  it('creates a private buy list when asked', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'id-new', name: 'Buy', isDefault: false, visibility: { level: 'private' } } }));
+
+    await createWantsListTool.handler({ name: 'Buy', private: true }, USER);
+
+    expect(bodyOf(mockFetch.mock.calls[0])).toEqual({
+      name: 'Buy',
+      visibility: { level: 'private', allowInMatching: false, allowWhoWants: false, allowDiscordCommands: false },
+      hideValue: true,
+    });
+  });
+
+  it('needs a name', async () => {
+    const result: any = await createWantsListTool.handler({ name: '  ' }, USER);
+    expect(result.success).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('add_to_wants', () => {
+  const printings = [{ printingId: 'p1', quantity: 2 }];
+
+  it('adds to the named list', async () => {
+    mockFetch
+      .mockResolvedValueOnce(listsResponse())
+      .mockResolvedValueOnce(jsonResponse({ success: true, results: [], summary: {} }));
+
+    const result: any = await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'kano deck' }, USER);
+
+    expect(urlOf(mockFetch.mock.calls[1])).toBe('http://localhost:3000/api/wants/add');
+    expect(bodyOf(mockFetch.mock.calls[1]).wantsListId).toBe('id-kano');
+    expect(result.message).toContain('Kano Deck');
+  });
+
+  it('names the list in the preview without adding anything', async () => {
+    mockFetch.mockResolvedValueOnce(listsResponse());
+
+    const result: any = await updateWantsTool.handler({ mode: 'preview', printings, listId: 'id-kano' }, USER);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1); // only the list lookup
+    expect(result.mode).toBe('preview');
+    expect(result.message).toContain('Kano Deck');
+  });
+
+  it('refuses an unknown list and says which exist, adding nothing', async () => {
+    mockFetch.mockResolvedValueOnce(listsResponse());
+
+    const result: any = await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Nope' }, USER);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Main, Kano Deck');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no list given, calls only the add endpoint and names no list', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, results: [], summary: {} }));
+
+    await updateWantsTool.handler({ mode: 'confirm', printings }, USER);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(urlOf(mockFetch.mock.calls[0])).toBe('http://localhost:3000/api/wants/add');
+    expect(bodyOf(mockFetch.mock.calls[0])).not.toHaveProperty('wantsListId');
+  });
+
+  it('declares the list parameters', () => {
+    const props = (updateWantsTool.parameters as any).properties;
+    expect(props.listName?.type).toBe('string');
+    expect(props.listId?.type).toBe('string');
+  });
+});
+
+describe('remove_from_wants', () => {
+  it('removes from the named list', async () => {
+    mockFetch
+      .mockResolvedValueOnce(listsResponse())
+      .mockResolvedValueOnce(jsonResponse({ success: true, results: [{ printingId: 'p1', success: true }] }));
+
+    await removeFromWantsTool.handler({ printings: [{ printingId: 'p1', removeAll: true }], listName: 'Kano Deck' }, USER);
+
+    expect(urlOf(mockFetch.mock.calls[1])).toBe('http://localhost:3000/api/wants/remove');
+    expect(bodyOf(mockFetch.mock.calls[1]).wantsListId).toBe('id-kano');
+  });
+
+  it('with no list given, calls only the remove endpoint', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, results: [{ printingId: 'p1', success: true }] }));
+
+    await removeFromWantsTool.handler({ printings: [{ printingId: 'p1', removeAll: true }] }, USER);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(bodyOf(mockFetch.mock.calls[0])).not.toHaveProperty('wantsListId');
+  });
+});
+
+describe('get_wants', () => {
+  const wantsResponse = () => jsonResponse({ success: true, wantsList: { cards: [], name: 'x' }, pagination: { page: 1, totalPages: 1, total: 0, limit: 100 } });
+
+  it('reads one list when it is named', async () => {
+    mockFetch.mockResolvedValueOnce(listsResponse()).mockResolvedValueOnce(wantsResponse());
+
+    await getWantsTool.handler({ listName: 'Kano Deck' }, USER);
+
+    const url = new URL(urlOf(mockFetch.mock.calls[1]));
+    expect(url.pathname).toBe('/api/wants/get');
+    expect(url.searchParams.get('listId')).toBe('id-kano');
+  });
+
+  it('with no list given, reads every list (no listId, no lookup)', async () => {
+    mockFetch.mockResolvedValueOnce(wantsResponse());
+
+    await getWantsTool.handler({}, USER);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(new URL(urlOf(mockFetch.mock.calls[0])).searchParams.has('listId')).toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
 // app/api/mcp/tool/updateWants.ts - MCP tool for updating wants list
 import { mcpFetch, getMcpApiBaseUrl } from '@/lib/mcp-fetch';
+import { resolveWantsListParam, WANTS_LIST_PARAMS } from './wantsLists';
 
 export const updateWantsTool = {
     name: 'add_to_wants',
@@ -43,7 +44,11 @@ export const updateWantsTool = {
     ]
   }
 
-  Use mode "preview" first to see what will be added, then "confirm" to execute.`,
+  Use mode "preview" first to see what will be added, then "confirm" to execute.
+
+  🗂️ **Several wants lists?** Pass listName (or listId) to add to a specific list — see list_wants_lists.
+     Without it, cards go to the user's default "Main" list.
+     { "mode": "confirm", "listName": "Kano Deck", "printings": [ … ] }`,
     
     parameters: {
       type: 'object',
@@ -86,7 +91,8 @@ export const updateWantsTool = {
             required: ['printingId']
           }
         },
-        
+
+        ...WANTS_LIST_PARAMS,
       },
       required: ['printings']
     },
@@ -135,6 +141,14 @@ export const updateWantsTool = {
         };
 
         const urlWithParams = endpoint;
+
+        // Which list (only looked up when the call names one)
+        const listChoice = await resolveWantsListParam(params, tokenToUse);
+        if (!listChoice.ok) {
+          return { success: false, error: listChoice.error };
+        }
+        const targetList = listChoice.list;
+        const destination = targetList ? `the "${targetList.name}" wants list` : 'wants list';
         
         // Calculate summary info
         const totalCards = printings.reduce((sum, p) => sum + (p.quantity || 1), 0);
@@ -144,7 +158,7 @@ export const updateWantsTool = {
           return counts;
         }, {});
         
-        const previewMessage = `Adding ${printings.length} printings (${totalCards} total cards) to wants list`;
+        const previewMessage = `Adding ${printings.length} printings (${totalCards} total cards) to ${destination}`;
         const priorityBreakdown = Object.entries(priorityCounts)
           .map(([priority, count]) => `${count} ${priority}`)
           .join(', ');
@@ -182,7 +196,8 @@ export const updateWantsTool = {
             quantity: p.quantity || 1,
             priority: p.priority || 'medium',
             notes: p.notes || ''
-          }))
+          })),
+          ...(targetList ? { wantsListId: targetList.id } : {}),
         };
         
         console.log(`[UpdateWants] Request body:`, JSON.stringify(requestBody, null, 2));
@@ -236,7 +251,7 @@ export const updateWantsTool = {
           return {
             ...baseResponse,
             summary: result.summary,
-            message: `✅ Successfully processed ${result.summary.total} cards: ${result.summary.added} added, ${result.summary.updated} updated via ${result.authMethod} authentication`,
+            message: `✅ ${targetList ? `"${targetList.name}": ` : ''}Successfully processed ${result.summary.total} cards: ${result.summary.added} added, ${result.summary.updated} updated via ${result.authMethod} authentication`,
             details: result.results,
             priority_breakdown: priorityBreakdown
           };
@@ -244,7 +259,7 @@ export const updateWantsTool = {
           // Fallback for single operation response
           return {
             ...baseResponse,
-            message: `✅ Successfully added cards to wants list via ${result.authMethod} authentication`
+            message: `✅ Successfully added cards to ${destination} via ${result.authMethod} authentication`
           };
         }
         
