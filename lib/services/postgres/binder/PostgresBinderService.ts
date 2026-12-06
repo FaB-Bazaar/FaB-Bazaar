@@ -56,6 +56,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { normalizeCondition } from '@/lib/utils/card-condition';
 import { cardmarketPriceSql } from '../cardmarket-price';
 import { canAccessBinder, levelForCreate, levelForUpdate } from '@/lib/binder/visibility';
+import { priorityRankSql } from '../wants/wants-rollup';
 import { recordInventoryOperation, listInventoryOperations, type InventoryOperationItem, type ChangeHistoryEntry } from './inventory-history';
 
 export class PostgresBinderService implements IBinderService {
@@ -418,7 +419,7 @@ export class PostgresBinderService implements IBinderService {
             .innerJoin(wantsLists, eq(wantsLists.id, wantsItems.wantsListId))
             .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)))
             .orderBy(
-              sql`CASE ${wantsItems.priority} WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END`,
+              priorityRankSql(wantsItems.priority),
               wantsItems.addedAt,
               wantsItems.id
             )

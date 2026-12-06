@@ -18,6 +18,8 @@ import type { AsyncResult, PaginationOptions } from './common';
 export interface WantsItemDTO {
   _id: string;
   userId: string;
+  /** The wants list this card is on. */
+  wantsListId?: string;
   printingId: string;
   card_unique_id: string;
   quantity: number;
@@ -79,8 +81,53 @@ export interface WantsItemDTO {
 /**
  * DTO for creating a new wants item
  */
+/** A user's named wants list (wants_lists) — to wants items what a binder is to inventory. */
+export interface WantsListDTO {
+  id: string;
+  userId: string;
+  name: string;
+  slug: string;
+  description?: string;
+  /** The user's "Main" list: wants added without naming a list land here. */
+  isDefault: boolean;
+  visibility: {
+    level: 'public' | 'unlisted' | 'private';
+    allowInMatching: boolean;
+    allowWhoWants: boolean;
+    allowDiscordCommands: boolean;
+  };
+  hideValue: boolean;
+  pinnedInNav: boolean;
+  archived: boolean;
+  /** Distinct printings on the list. */
+  itemCount: number;
+  /** Copies wanted across the list. */
+  totalQuantity: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CreateWantsListDTO {
+  name: string;
+  description?: string;
+}
+
+export interface UpdateWantsListDTO {
+  name?: string;
+  description?: string;
+  pinnedInNav?: boolean;
+  archived?: boolean;
+}
+
+export interface MoveWantsItemsResultDTO {
+  /** Cards taken off the source list (merged into an existing card on the target or moved as-is). */
+  moved: number;
+}
+
 export interface CreateWantsItemDTO {
   printingId: string;
+  /** The list to add to. Omitted = the user's Main list. */
+  wantsListId?: string;
   quantity?: number;
   priority?: 'high' | 'medium' | 'low';
   notes?: string;
@@ -107,6 +154,8 @@ export interface UpdateWantsItemDTO {
  * Filters for querying wants items
  */
 export interface WantsFilters {
+  /** Only this list's cards. Omitted = every list's cards. */
+  wantsListId?: string;
   search?: string;
   priority?: 'high' | 'medium' | 'low';
   set?: string;
@@ -417,7 +466,34 @@ export interface IWantsService {
    * @param printingId - Printing ID to look up
    * @returns The wants item or null if not found
    */
-  getWantsItem(userId: string, printingId: string): AsyncResult<WantsItemDTO | null>;
+  getWantsItem(userId: string, printingId: string, wantsListId?: string): AsyncResult<WantsItemDTO | null>;
+
+  // ---------------------------------------------------------------------------
+  // Wants lists
+  // ---------------------------------------------------------------------------
+
+  /** The user's lists, Main first then by name, with card counts. Creates Main if missing. */
+  listWantsLists(userId: string, options?: { includeArchived?: boolean }): AsyncResult<WantsListDTO[]>;
+
+  /** Create a named list. The slug is derived from the name and unique per user. */
+  createWantsList(userId: string, data: CreateWantsListDTO): AsyncResult<WantsListDTO>;
+
+  /** Rename / describe / pin / archive a list the user owns. Main cannot be archived. */
+  updateWantsList(listId: string, userId: string, updates: UpdateWantsListDTO): AsyncResult<WantsListDTO>;
+
+  /** Delete a list the user owns, with its cards. Main cannot be deleted. */
+  deleteWantsList(listId: string, userId: string): AsyncResult<boolean>;
+
+  /**
+   * Move cards from one of the user's lists to another. A card already on the
+   * target list is merged: quantities add up and the higher priority is kept.
+   */
+  moveWantsItems(
+    userId: string,
+    fromListId: string,
+    toListId: string,
+    printingIds: string[]
+  ): AsyncResult<MoveWantsItemsResultDTO>;
 
   /**
    * Add a card to wants list
@@ -442,7 +518,9 @@ export interface IWantsService {
   updateWantsItem(
     userId: string,
     printingId: string,
-    updates: UpdateWantsItemDTO
+    updates: UpdateWantsItemDTO,
+    /** The list whose copy to change. Omitted = the card's only copy, or Main's. */
+    wantsListId?: string
   ): AsyncResult<WantsItemDTO>;
 
   /**
@@ -459,7 +537,9 @@ export interface IWantsService {
   removeWantsItem(
     userId: string,
     printingId: string,
-    quantity?: number
+    quantity?: number,
+    /** The list whose copy to remove. Omitted = the card's only copy, or Main's. */
+    wantsListId?: string
   ): AsyncResult<RemoveWantsResultDTO>;
 
   /**

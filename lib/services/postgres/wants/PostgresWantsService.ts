@@ -10,7 +10,8 @@
 
 import { eq, and, sql, inArray, desc, asc } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
-import { wantsItems, users, printings, cards, binders, inventoryItems } from '@/lib/postgres/schema';
+import { wantsItems, wantsLists, users, printings, cards, binders, inventoryItems } from '@/lib/postgres/schema';
+import { generateUniqueBinderSlug, slugifyBinderName } from '@/lib/utils';
 import type {
   IWantsService,
   WantsItemDTO,
@@ -35,31 +36,67 @@ import type {
   WantsExportDTO,
   AcquireCardInputDTO,
   AcquireWantsResultDTO,
+  WantsListDTO,
+  CreateWantsListDTO,
+  UpdateWantsListDTO,
+  MoveWantsItemsResultDTO,
 } from '@/lib/services/contracts/IWantsService';
 import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/common';
-import { wantsRollup } from './wants-rollup';
+import { wantsRollup, priorityRank, priorityRankSql } from './wants-rollup';
 import { v4 as uuidv4 } from 'uuid';
 
 export class PostgresWantsService implements IWantsService {
   /**
-   * Get a single wants item by printing ID
+   * The wants row an item operation targets.
+   *
+   * - a list is named: that list's copy of the printing
+   * - no list: the card's only copy; when it is on several lists, Main's
+   *   copy, else the highest-priority then oldest one
    */
-  async getWantsItem(userId: string, printingId: string): AsyncResult<WantsItemDTO | null> {
+  private async resolveWantRowId(
+    userId: string,
+    printingId: string,
+    wantsListId?: string
+  ): Promise<string | null> {
+    const conditions = [eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)];
+    if (wantsListId) conditions.push(eq(wantsItems.wantsListId, wantsListId));
+
+    const [row] = await db
+      .select({ id: wantsItems.id })
+      .from(wantsItems)
+      .innerJoin(wantsLists, eq(wantsLists.id, wantsItems.wantsListId))
+      .where(and(...conditions))
+      .orderBy(
+        desc(wantsLists.isDefault),
+        priorityRankSql(wantsItems.priority),
+        wantsItems.addedAt,
+        wantsItems.id
+      )
+      .limit(1);
+    return row?.id ?? null;
+  }
+
+  private async getWantsItemByRowId(rowId: string): Promise<WantsItemDTO | null> {
+    const results = await db
+      .select(this.buildSelectFields())
+      .from(wantsItems)
+      .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
+      .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
+      .innerJoin(users, eq(wantsItems.userId, users.id))
+      .where(eq(wantsItems.id, rowId))
+      .limit(1);
+    return results.length > 0 ? this.mapToWantsItemDTO(results[0]) : null;
+  }
+
+  /**
+   * Get a single wants item by printing ID (see resolveWantRowId for which
+   * list's copy is returned when no list is named)
+   */
+  async getWantsItem(userId: string, printingId: string, wantsListId?: string): AsyncResult<WantsItemDTO | null> {
     try {
-      const results = await db
-        .select(this.buildSelectFields())
-        .from(wantsItems)
-        .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
-        .innerJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
-        .innerJoin(users, eq(wantsItems.userId, users.id))
-        .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)))
-        .limit(1);
-
-      if (!results || results.length === 0) {
-        return { success: true, data: null };
-      }
-
-      return { success: true, data: this.mapToWantsItemDTO(results[0]) };
+      const rowId = await this.resolveWantRowId(userId, printingId, wantsListId);
+      if (!rowId) return { success: true, data: null };
+      return { success: true, data: await this.getWantsItemByRowId(rowId) };
     } catch (error) {
       return {
         success: false,
@@ -69,34 +106,38 @@ export class PostgresWantsService implements IWantsService {
   }
 
   /**
-   * Add a card to wants list
+   * Add a card to a wants list — the named one, or Main when none is named
+   * (even if the card already sits on another list).
    */
   async addWantsItem(userId: string, data: CreateWantsItemDTO): AsyncResult<AddWantsResultDTO> {
     try {
-      // Check if item already exists
-      const existing = await this.getWantsItem(userId, data.printingId);
+      const list = data.wantsListId
+        ? await this.findOwnedList(data.wantsListId, userId)
+        : await this.ensureDefaultList(userId);
+      if (!list) return { success: false, error: 'Wants list not found or access denied' };
 
-      if (existing.success && existing.data) {
-        // Update quantity
-        const newQuantity = existing.data.quantity + (data.quantity || 1);
+      const existingId = await this.resolveWantRowId(userId, data.printingId, list.id);
+
+      if (existingId) {
+        // Already on this list: add to the quantity (atomic, no read-modify-write).
         const [updated] = await db
           .update(wantsItems)
           .set({
-            quantity: newQuantity,
+            quantity: sql`${wantsItems.quantity} + ${data.quantity || 1}`,
             updatedAt: new Date(),
           })
-          .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, data.printingId)))
-          .returning();
+          .where(eq(wantsItems.id, existingId))
+          .returning({ quantity: wantsItems.quantity });
 
-        const updatedItem = await this.getWantsItem(userId, data.printingId);
+        const updatedItem = await this.getWantsItemByRowId(existingId);
 
         return {
           success: true,
           data: {
             success: true,
             action: 'updated',
-            item: updatedItem.data!,
-            message: `Quantity updated to ${newQuantity}`,
+            item: updatedItem!,
+            message: `Quantity updated to ${updated.quantity}`,
           },
         };
       }
@@ -107,6 +148,7 @@ export class PostgresWantsService implements IWantsService {
         .values({
           id: uuidv4(),
           userId,
+          wantsListId: list.id,
           printingId: data.printingId,
           quantity: data.quantity || 1,
           priority: data.priority || 'medium',
@@ -114,16 +156,16 @@ export class PostgresWantsService implements IWantsService {
           addedAt: new Date(),
           updatedAt: new Date(),
         })
-        .returning();
+        .returning({ id: wantsItems.id });
 
-      const createdItem = await this.getWantsItem(userId, data.printingId);
+      const createdItem = await this.getWantsItemByRowId(newItem.id);
 
       return {
         success: true,
         data: {
           success: true,
           action: 'created',
-          item: createdItem.data!,
+          item: createdItem!,
           message: 'Added to wants list',
         },
       };
@@ -136,29 +178,36 @@ export class PostgresWantsService implements IWantsService {
   }
 
   /**
-   * Update an existing wants item
+   * Update an existing wants item (see resolveWantRowId for which list's copy
+   * is changed when no list is named)
    */
   async updateWantsItem(
     userId: string,
     printingId: string,
-    updates: UpdateWantsItemDTO
+    updates: UpdateWantsItemDTO,
+    wantsListId?: string
   ): AsyncResult<WantsItemDTO> {
     try {
+      const rowId = await this.resolveWantRowId(userId, printingId, wantsListId);
+      if (!rowId) {
+        return { success: false, error: 'Item not found after update' };
+      }
+
       await db
         .update(wantsItems)
         .set({
           ...updates,
           updatedAt: new Date(),
         })
-        .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)));
+        .where(eq(wantsItems.id, rowId));
 
-      const updated = await this.getWantsItem(userId, printingId);
+      const updated = await this.getWantsItemByRowId(rowId);
 
-      if (!updated.success || !updated.data) {
+      if (!updated) {
         return { success: false, error: 'Item not found after update' };
       }
 
-      return { success: true, data: updated.data };
+      return { success: true, data: updated };
     } catch (error) {
       return {
         success: false,
@@ -168,27 +217,30 @@ export class PostgresWantsService implements IWantsService {
   }
 
   /**
-   * Remove a card from wants list
+   * Remove a card from a wants list (see resolveWantRowId for which list's
+   * copy is removed when no list is named)
    */
   async removeWantsItem(
     userId: string,
     printingId: string,
-    quantity?: number
+    quantity?: number,
+    wantsListId?: string
   ): AsyncResult<RemoveWantsResultDTO> {
     try {
-      const existing = await this.getWantsItem(userId, printingId);
+      const rowId = await this.resolveWantRowId(userId, printingId, wantsListId);
+      const existing = rowId ? await this.getWantsItemByRowId(rowId) : null;
 
-      if (!existing.success || !existing.data) {
+      if (!rowId || !existing) {
         return { success: false, error: 'Item not found' };
       }
 
-      if (quantity && quantity < existing.data.quantity) {
+      if (quantity && quantity < existing.quantity) {
         // Reduce quantity
-        const newQuantity = existing.data.quantity - quantity;
+        const newQuantity = existing.quantity - quantity;
         await db
           .update(wantsItems)
           .set({ quantity: newQuantity, updatedAt: new Date() })
-          .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)));
+          .where(eq(wantsItems.id, rowId));
 
         return {
           success: true,
@@ -201,9 +253,7 @@ export class PostgresWantsService implements IWantsService {
       }
 
       // Remove completely
-      await db
-        .delete(wantsItems)
-        .where(and(eq(wantsItems.userId, userId), eq(wantsItems.printingId, printingId)));
+      await db.delete(wantsItems).where(eq(wantsItems.id, rowId));
 
       return {
         success: true,
@@ -414,6 +464,11 @@ export class PostgresWantsService implements IWantsService {
   ): AsyncResult<WantsListResultDTO> {
     try {
       const conditions = [eq(wantsItems.userId, userId)];
+
+      // One list only; without it, every list's cards (one row per list copy).
+      if (filters?.wantsListId) {
+        conditions.push(eq(wantsItems.wantsListId, filters.wantsListId));
+      }
 
       // Apply filters
       if (filters?.search) {
@@ -889,11 +944,238 @@ export class PostgresWantsService implements IWantsService {
   /**
    * Build SELECT fields for wants queries
    */
+  // ============================================================================
+  // WANTS LISTS
+  // ============================================================================
+
+  /** The user's Main list, created if it does not exist yet. */
+  private async ensureDefaultList(userId: string) {
+    const [existing] = await db
+      .select()
+      .from(wantsLists)
+      .where(and(eq(wantsLists.userId, userId), eq(wantsLists.isDefault, true)));
+    if (existing) return existing;
+
+    const taken = await db.select({ slug: wantsLists.slug }).from(wantsLists).where(eq(wantsLists.userId, userId));
+    const [created] = await db
+      .insert(wantsLists)
+      .values({
+        id: uuidv4(),
+        userId,
+        name: 'Main',
+        slug: generateUniqueBinderSlug('main', taken.map((t) => t.slug)),
+        isDefault: true,
+      })
+      // Another request may have created it in between.
+      .onConflictDoNothing()
+      .returning();
+    if (created) return created;
+
+    const [raced] = await db
+      .select()
+      .from(wantsLists)
+      .where(and(eq(wantsLists.userId, userId), eq(wantsLists.isDefault, true)));
+    return raced;
+  }
+
+  /** A list the user owns, or null. */
+  private async findOwnedList(listId: string, userId: string) {
+    const [list] = await db
+      .select()
+      .from(wantsLists)
+      .where(and(eq(wantsLists.id, listId), eq(wantsLists.userId, userId)));
+    return list ?? null;
+  }
+
+  private mapToWantsListDTO(
+    list: typeof wantsLists.$inferSelect,
+    counts: { itemCount: number; totalQuantity: number } = { itemCount: 0, totalQuantity: 0 }
+  ): WantsListDTO {
+    return {
+      id: list.id,
+      userId: list.userId,
+      name: list.name,
+      slug: list.slug,
+      description: list.description || undefined,
+      isDefault: list.isDefault,
+      visibility: {
+        level: (list.visibilityLevel === 'friends' ? 'private' : list.visibilityLevel) as WantsListDTO['visibility']['level'],
+        allowInMatching: list.allowInMatching,
+        allowWhoWants: list.allowWhoWants,
+        allowDiscordCommands: list.allowDiscordCommands,
+      },
+      hideValue: list.hideValue,
+      pinnedInNav: list.pinnedInNav,
+      archived: list.archived,
+      itemCount: counts.itemCount,
+      totalQuantity: counts.totalQuantity,
+      createdAt: list.createdAt,
+      updatedAt: list.updatedAt,
+    };
+  }
+
+  async listWantsLists(userId: string, options?: { includeArchived?: boolean }): AsyncResult<WantsListDTO[]> {
+    try {
+      await this.ensureDefaultList(userId);
+
+      const conditions = [eq(wantsLists.userId, userId)];
+      if (!options?.includeArchived) conditions.push(eq(wantsLists.archived, false));
+
+      const rows = await db
+        .select({
+          list: wantsLists,
+          itemCount: sql<number>`count(${wantsItems.id})::int`,
+          totalQuantity: sql<number>`coalesce(sum(${wantsItems.quantity}), 0)::int`,
+        })
+        .from(wantsLists)
+        .leftJoin(wantsItems, eq(wantsItems.wantsListId, wantsLists.id))
+        .where(and(...conditions))
+        .groupBy(wantsLists.id)
+        .orderBy(desc(wantsLists.isDefault), sql`lower(${wantsLists.name})`, wantsLists.id);
+
+      return {
+        success: true,
+        data: rows.map((r) => this.mapToWantsListDTO(r.list, { itemCount: r.itemCount, totalQuantity: r.totalQuantity })),
+      };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to list wants lists' };
+    }
+  }
+
+  async createWantsList(userId: string, data: CreateWantsListDTO): AsyncResult<WantsListDTO> {
+    try {
+      const name = (data.name ?? '').trim();
+      if (!name) return { success: false, error: 'A wants list needs a name' };
+
+      await this.ensureDefaultList(userId);
+
+      const taken = await db.select({ slug: wantsLists.slug }).from(wantsLists).where(eq(wantsLists.userId, userId));
+      // Same slug rules as binders (bounded uniquifier). A name with nothing
+      // sluggable in it falls back to "list".
+      const slug = generateUniqueBinderSlug(slugifyBinderName(name) ? name : 'list', taken.map((t) => t.slug));
+
+      const [created] = await db
+        .insert(wantsLists)
+        .values({ id: uuidv4(), userId, name, slug, description: data.description?.trim() || null })
+        .returning();
+
+      return { success: true, data: this.mapToWantsListDTO(created) };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to create wants list' };
+    }
+  }
+
+  async updateWantsList(listId: string, userId: string, updates: UpdateWantsListDTO): AsyncResult<WantsListDTO> {
+    try {
+      const list = await this.findOwnedList(listId, userId);
+      if (!list) return { success: false, error: 'Wants list not found or access denied' };
+
+      const changes: Partial<typeof wantsLists.$inferInsert> = { updatedAt: new Date() };
+      if (updates.name !== undefined) {
+        const name = updates.name.trim();
+        if (!name) return { success: false, error: 'A wants list needs a name' };
+        // The slug is left alone on purpose: shared links keep working.
+        changes.name = name;
+      }
+      if (updates.description !== undefined) changes.description = updates.description.trim() || null;
+      if (updates.pinnedInNav !== undefined) changes.pinnedInNav = updates.pinnedInNav;
+      if (updates.archived !== undefined) {
+        if (updates.archived && list.isDefault) {
+          return { success: false, error: 'The Main wants list cannot be archived' };
+        }
+        changes.archived = updates.archived;
+      }
+
+      const [updated] = await db.update(wantsLists).set(changes).where(eq(wantsLists.id, listId)).returning();
+      return { success: true, data: this.mapToWantsListDTO(updated) };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to update wants list' };
+    }
+  }
+
+  async deleteWantsList(listId: string, userId: string): AsyncResult<boolean> {
+    try {
+      const list = await this.findOwnedList(listId, userId);
+      if (!list) return { success: false, error: 'Wants list not found or access denied' };
+      if (list.isDefault) return { success: false, error: 'The Main wants list cannot be deleted' };
+
+      // Its cards go with it (foreign key cascade).
+      await db.delete(wantsLists).where(eq(wantsLists.id, listId));
+      return { success: true, data: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to delete wants list' };
+    }
+  }
+
+  async moveWantsItems(
+    userId: string,
+    fromListId: string,
+    toListId: string,
+    printingIds: string[]
+  ): AsyncResult<MoveWantsItemsResultDTO> {
+    try {
+      if (fromListId === toListId) return { success: false, error: 'Choose a different list to move to' };
+      const [from, to] = await Promise.all([
+        this.findOwnedList(fromListId, userId),
+        this.findOwnedList(toListId, userId),
+      ]);
+      if (!from || !to) return { success: false, error: 'Wants list not found or access denied' };
+      if (printingIds.length === 0) return { success: true, data: { moved: 0 } };
+
+      const moved = await db.transaction(async (tx) => {
+        const sources = await tx
+          .select()
+          .from(wantsItems)
+          .where(and(eq(wantsItems.wantsListId, fromListId), inArray(wantsItems.printingId, printingIds)))
+          .for('update');
+        if (sources.length === 0) return 0;
+
+        const targets = await tx
+          .select()
+          .from(wantsItems)
+          .where(and(
+            eq(wantsItems.wantsListId, toListId),
+            inArray(wantsItems.printingId, sources.map((s) => s.printingId))
+          ))
+          .for('update');
+        const targetByPrinting = new Map(targets.map((t) => [t.printingId, t]));
+
+        for (const source of sources) {
+          const target = targetByPrinting.get(source.printingId);
+          if (target) {
+            // Already on the target list: add the copies, keep the higher priority.
+            await tx
+              .update(wantsItems)
+              .set({
+                quantity: target.quantity + source.quantity,
+                priority: priorityRank(source.priority) < priorityRank(target.priority) ? source.priority : target.priority,
+                notes: target.notes || source.notes,
+                updatedAt: new Date(),
+              })
+              .where(eq(wantsItems.id, target.id));
+            await tx.delete(wantsItems).where(eq(wantsItems.id, source.id));
+          } else {
+            await tx
+              .update(wantsItems)
+              .set({ wantsListId: toListId, updatedAt: new Date() })
+              .where(eq(wantsItems.id, source.id));
+          }
+        }
+        return sources.length;
+      });
+
+      return { success: true, data: { moved } };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to move wants items' };
+    }
+  }
+
   private buildSelectFields() {
     return {
       // Wants item fields
       id: wantsItems.id,
       userId: wantsItems.userId,
+      wantsListId: wantsItems.wantsListId,
       printingId: wantsItems.printingId,
       quantity: wantsItems.quantity,
       priority: wantsItems.priority,
@@ -940,6 +1222,7 @@ export class PostgresWantsService implements IWantsService {
     return {
       _id: row.id,
       userId: row.userId,
+      wantsListId: row.wantsListId,
       printingId: row.printingId,
       card_unique_id: row.cardUniqueId,
       quantity: row.quantity,

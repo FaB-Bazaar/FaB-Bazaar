@@ -78,3 +78,21 @@ describe('who wants — same printing on two lists', () => {
     expect(findAlice(r.data.wanters)[0].wanted_cards[0].notes).toBe('for the deck');
   });
 });
+
+describe('priority ordering', () => {
+  it('ranks urgent above high, medium and low', async () => {
+    const { priorityRank, PRIORITIES_BY_RANK } = await import('./wants-rollup');
+    expect(PRIORITIES_BY_RANK).toEqual(['urgent', 'high', 'medium', 'low']);
+    expect(priorityRank('urgent')).toBeLessThan(priorityRank('high'));
+    expect(priorityRank('high')).toBeLessThan(priorityRank('medium'));
+    expect(priorityRank('medium')).toBeLessThan(priorityRank('low'));
+    expect(priorityRank('nonsense')).toBeGreaterThan(priorityRank('low'));
+  });
+
+  it('reports urgent as the highest priority across lists', async () => {
+    await db.update(wantsItems).set({ priority: 'urgent' }).where(sql`${wantsItems.userId} = ${alice} AND ${wantsItems.priority} = 'low'`);
+    const r = await service.getWhoWantsPrintings([printingId], {}, { skip: 0, limit: 500 });
+    if (!r.success) throw new Error(r.error);
+    expect(findAlice(r.data.wanters)[0].wanted_cards[0].priority).toBe('urgent');
+  });
+});
