@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget"
 import { useRouter } from "next/navigation"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { FOILING_MAP, EDITION_MAP, RARITY_MAP, SET_MAP } from "@/lib/fab-constants"
@@ -67,6 +68,8 @@ export default function CardDisplay({
   const [isAddingToBinder, setIsAddingToBinder] = useState(false)
   const [isAddingToWants, setIsAddingToWants] = useState(false)
   const { toast } = useToast()
+  // Which wants list "add to wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget()
   const router = useRouter()
   const [selectedPrinting, setSelectedPrinting] = useState<any | null>(null)
   const [quantity, setQuantity] = useState(1)
@@ -325,12 +328,14 @@ export default function CardDisplay({
         return
       }
 
-      const result = await wantsClient.addWantsItem(printingToUse.unique_id, quantity)
+      const result = await wantsClient.addWantsItem(printingToUse.unique_id, quantity, 'medium', wantsTargetListId)
 
       if (result.success) {
         toast({
-          title: "Added to Wants List",
-          description: `${card.display_name || card.name} has been added to your wants list.`,
+          title: wantsTargetName ? `Added to ${wantsTargetName}` : "Added to Wants List",
+          description: wantsTargetName
+            ? card.display_name || card.name
+            : `${card.display_name || card.name} has been added to your wants list.`,
           variant: "default",
         })
         setAddedToWants(true)

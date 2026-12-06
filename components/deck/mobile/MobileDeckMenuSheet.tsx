@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -80,6 +81,9 @@ export default function MobileDeckMenuSheet({
                 </Select>
               </div>
             )}
+
+            {/* Which wants list "add to wants" lands on — only for someone with several lists */}
+            {canEdit && <WantsAddTargetPicker />}
 
             {/* Action buttons */}
             <div className="space-y-1">

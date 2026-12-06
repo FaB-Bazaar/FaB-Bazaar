@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { decksClient, bindersClient, wantsClient, searchClient, usersClient } from "@/lib/client";
 import { trackDeckImport } from "@/lib/gtag";
@@ -83,6 +84,8 @@ const generateTempId = () => `temp_${Date.now()}_${Math.random().toString(36).su
 export function useDeckPage(deckId: string) {
   const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
+  // Which wants list "add to wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget();
   const isMobile = useIsMobile();
 
   // Core state
@@ -1121,12 +1124,12 @@ export function useDeckPage(deckId: string) {
 
   const handleAddToWants = async (card: DeckPrinting & { category: string }) => {
     try {
-      const result = await wantsClient.addWantsItem(card.printingId, 1, 'medium');
+      const result = await wantsClient.addWantsItem(card.printingId, 1, 'medium', wantsTargetListId);
       if (result.success) {
         const currentQty = wantsMap.get(card.printingId) || 0;
         const newQty = currentQty + 1;
         toast({
-          title: "Added to wants!",
+          title: wantsTargetName ? `Added to ${wantsTargetName}` : "Added to wants!",
           description: `Want ${newQty} ${newQty === 1 ? 'copy' : 'copies'} of ${card.printingDetails?.display_name || card.printingDetails?.name || 'card'}.`,
         });
         setWantsMap(prev => new Map(prev).set(card.printingId, newQty));

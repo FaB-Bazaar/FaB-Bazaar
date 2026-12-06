@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from "@/components/ui/switch";
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 
 interface MobileStagedSheetProps {
   open: boolean;
@@ -211,6 +212,8 @@ export default function MobileStagedSheet({
               </Select>
             </div>
 
+            {/* Which wants list "To Wants" lands on — only for someone with several lists */}
+            <WantsAddTargetPicker className="mb-2" />
             <div className="flex gap-3 w-full">
               <Button
                 onClick={onAddToWants}

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { UploadCloud, Heart, PlusCircle } from 'lucide-react';
 // --- Import the new component ---
 import BinderVisibilitySettings from './BinderVisibilitySettings';
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 
 // Simplified slug generator for the frontend
 const generateSlug = (name: string) => {
@@ -102,7 +103,9 @@ export default function ImportActions({
             </Button>
           </div>
 
-          <div className="flex gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-3 w-full sm:w-auto">
+            {/* Which wants list "To Wants" lands on — only for someone with several lists */}
+            <WantsAddTargetPicker />
             <Button
               onClick={onAddToWants}
               disabled={isImporting}

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 import { fuzzySearch } from "@/lib/utils";
 import { WantsCard } from '@/components/wants';
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -101,6 +102,8 @@ interface DeckBinderComparisonProps {
 export default function DeckBinderComparison({ deck }: DeckBinderComparisonProps) {
   const { user } = useAuth();
   const { toast } = useToast();
+  // Which wants list a tile's "add to wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget();
   
   // Updated state for new inventory_items integration
   const [binders, setBinders] = useState<any[]>([]);
@@ -426,12 +429,15 @@ export default function DeckBinderComparison({ deck }: DeckBinderComparisonProps
         quantity: 1,
         priority: 'medium' as const,
         notes: `For deck: ${deck.name}`,
+        wantsListId: wantsTargetListId,
       }]);
       if (result.success) {
         const updatedWants = new Set(wantsList);
         updatedWants.add(printing.printingId);
         setWantsList(updatedWants);
-        toast({ title: "Added to wants!", description: "Card added to your wants list." });
+        toast(wantsTargetName
+          ? { title: `Added to ${wantsTargetName}` }
+          : { title: "Added to wants!", description: "Card added to your wants list." });
       } else {
         throw new Error('Failed to add to wants');
       }

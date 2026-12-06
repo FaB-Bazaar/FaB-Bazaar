@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 
 interface SelectedCard {
   printing: any;
@@ -11,6 +12,8 @@ interface SelectedCard {
 
 export function useSearchSelection() {
   const { toast } = useToast();
+  // Which wants list "To Wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget();
   const { user } = useAuth();
 
   // Map of printing_id to {printing, quantity}
@@ -211,7 +214,10 @@ export function useSearchSelection() {
       const response = await fetch('/api/wants/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ printings: printingsPayload })
+        body: JSON.stringify({
+          printings: printingsPayload,
+          ...(wantsTargetListId ? { wantsListId: wantsTargetListId } : {}),
+        })
       });
 
       const data = await response.json();
@@ -219,7 +225,7 @@ export function useSearchSelection() {
         throw new Error(data.error || "Failed to add to wants list.");
       }
 
-      toast({ title: "Wants List Updated!" });
+      toast({ title: wantsTargetName ? `Added to ${wantsTargetName}` : "Wants List Updated!" });
 
       // Clear selection after successful import
       setSelectedCards(new Map());

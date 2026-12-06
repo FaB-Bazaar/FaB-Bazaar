@@ -8,8 +8,8 @@
 //   toast({ title: addedMessage })
 "use client";
 
-import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useContext, useEffect, useState } from "react";
+import { AuthContext } from "@/contexts/AuthContext";
 import {
   addedToWantsMessage,
   readStoredAddTarget,
@@ -39,7 +39,10 @@ function loadLists(force = false): Promise<WantsAddTargetList[]> {
 }
 
 export function useWantsAddTarget() {
-  const { user } = useAuth();
+  // Read the context directly (not useAuth, which throws without a provider):
+  // the picker sits inside shared components that are also rendered in
+  // isolation, where "no provider" simply means signed out.
+  const user = useContext(AuthContext)?.user ?? null;
   const [lists, setLists] = useState<WantsAddTargetList[]>([]);
   const [storedId, setStoredId] = useState<string | null>(null);
 
@@ -79,6 +82,8 @@ export function useWantsAddTarget() {
     hasChoice: lists.length > 1,
     /** "Added to <list>" — or the plain wording for someone with one list. */
     addedMessage: addedToWantsMessage(target, lists.length),
+    /** For bulk adds: the list's name when there is a choice, else undefined (keep the surface's own wording). */
+    targetName: lists.length > 1 && target ? target.name : undefined,
     setTarget: storeAddTarget,
   };
 }

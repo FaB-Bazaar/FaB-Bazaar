@@ -19,6 +19,7 @@ import { formatPrice, type PriceSource } from '@/lib/pricing/price-source';
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { shareLinkNotice, tradeDiscoveryHint } from '@/lib/binder/visibility';
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 
 interface BinderHeaderProps {
   binder: any;
@@ -239,6 +240,9 @@ export const BinderHeader: React.FC<BinderHeaderProps> = ({
           )}
           {linkCopied ? 'Copied!' : 'Copy Link'}
         </Button>
+
+        {/* Owner with several wants lists: which one the tile hearts add to */}
+        {editable && <WantsAddTargetPicker />}
 
         {/* Keyboard shortcut guide — desktop only */}
         <div className="relative hidden sm:block">

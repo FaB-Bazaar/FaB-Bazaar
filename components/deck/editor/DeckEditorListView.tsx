@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 import Link from "next/link";
 import HighlightFiltersPopover, { type HighlightFilter as HF } from "./HighlightFiltersPopover";
 import { Button } from "@/components/ui/button";
@@ -2540,6 +2541,8 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
                 ))}
               </SelectContent>
               </Select>
+              {/* …and the wants list the ♥ buttons add to (only for someone with several lists) */}
+              <WantsAddTargetPicker className="h-8 text-sm" />
             </div>
             )}
             <button

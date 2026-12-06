@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { UploadCloud, Heart, PlusCircle, X } from 'lucide-react';
 import BinderVisibilitySettings from '@/components/browse/BinderVisibilitySettings';
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 
 // Simplified slug generator
 const generateSlug = (name: string) => {
@@ -119,6 +120,9 @@ export function SearchActionBar({
                   <PlusCircle className="h-4 w-4" />
                 </Button>
               </div>
+
+              {/* Which wants list "To Wants" lands on — only for someone with several lists */}
+              <WantsAddTargetPicker />
 
               {/* Add to wants button */}
               <Button

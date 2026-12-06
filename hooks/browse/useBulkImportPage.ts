@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 import { parseBulkInput } from '@/lib/browse/parsers/bulk-input-parser';
 import { buildColorFallbackRetries, mergeColorFallbackResults } from '@/lib/browse/bulk-search-fallback';
 import { buildBulkCardInstances, mergeBulkInstances, stageBulkInstance, buildCsvImportInstances, csvImportWants } from '@/lib/browse/group-bulk-results';
@@ -14,6 +15,9 @@ import type { BulkSearchCard } from "@/lib/client/search-client";
 
 export function useBulkImportPage() {
   const { toast } = useToast();
+  // Which wants list "To Wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget();
+  const wantsUpdatedTitle = wantsTargetName ? `Added to ${wantsTargetName}` : "Wants List Updated!";
   const { user } = useAuth();
   
   const [bulkInput, setBulkInput] = useState("");
@@ -156,10 +160,10 @@ export function useBulkImportPage() {
     setIsImporting(true);
     try {
       const result = await wantsClient.bulkAddWants(
-        csvWants.map(w => ({ printingId: w.printingId, quantity: w.quantity, priority: 'medium' as const })),
+        csvWants.map(w => ({ printingId: w.printingId, quantity: w.quantity, priority: 'medium' as const, wantsListId: wantsTargetListId })),
       );
       if (!result.success) throw new Error(result.error || "Failed to add to wants list.");
-      toast({ title: "Wants List Updated!", description: `${csvWants.length} card(s) from the CSV.` });
+      toast({ title: wantsUpdatedTitle, description: `${csvWants.length} card(s) from the CSV.` });
       setCsvWants([]);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred.";
@@ -239,13 +243,14 @@ export function useBulkImportPage() {
       const itemsPayload = stagedCards.map(instance => ({
         printingId: instance.selectedPrinting.printing_id,
         quantity: instance.quantity,
-        priority: 'medium' as const
+        priority: 'medium' as const,
+        wantsListId: wantsTargetListId,
       }));
 
       const result = await wantsClient.bulkAddWants(itemsPayload);
 
       if (result.success) {
-        toast({ title: "Wants List Updated!" });
+        toast({ title: wantsUpdatedTitle });
         setBulkResults(current => current.filter(c => !c.isStaged));
       } else {
         throw new Error(result.error || "Failed to add to wants list.");

@@ -31,8 +31,8 @@ describe('resolveAddTarget', () => {
 
 describe('addedToWantsMessage', () => {
   it('stays the familiar wording for someone with one list', () => {
-    expect(addedToWantsMessage(main, 1)).toBe('Added to your wants');
-    expect(addedToWantsMessage(null, 1)).toBe('Added to your wants');
+    expect(addedToWantsMessage(main, 1)).toBe('Added to wants');
+    expect(addedToWantsMessage(null, 1)).toBe('Added to wants');
   });
 
   it('names the list for someone with several', () => {

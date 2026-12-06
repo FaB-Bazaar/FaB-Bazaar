@@ -201,7 +201,9 @@ export async function fetchMetadata(): Promise<{ sets: any[], rarities: any[] }>
     printingId: string,
     quantity: number = 1,
     priority: string = 'medium',
-    notes: string = ''
+    notes: string = '',
+    /** The wants list to add to; omitted = the user's Main list. */
+    wantsListId?: string
   ): Promise<{ success: boolean; action: string; error?: string }> {
     const response = await fetch('/api/wants/add', {
       method: 'POST',
@@ -212,7 +214,8 @@ export async function fetchMetadata(): Promise<{ sets: any[], rarities: any[] }>
         printingId,
         quantity,
         priority,
-        notes
+        notes,
+        ...(wantsListId ? { wantsListId } : {}),
       }),
     })
   

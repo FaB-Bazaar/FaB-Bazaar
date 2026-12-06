@@ -6,6 +6,7 @@ import { selectDefaultPrinting, getDefaultDeckName, calculateTotalQuantity } fro
 import { searchCards, fetchUserBinders, fetchUserDecks, fetchMetadata, addToWantsList, createBinder, createDeck, addCardsToBinder } from '@/lib/browse/api';
 import { handleImportToDeck as handleDeckImport, handleImportToNewDeck as handleNewDeckImport } from '@/lib/deck-allocation';
 import { formatWantsRemoved } from '@/lib/wants/format-wants-removed';
+import { useWantsAddTarget } from '@/hooks/useWantsAddTarget';
 
 // Helper function to group a flat list of printings into cards, each with a `printings` array.
 const groupPrintingsByCard = (printings: any[]) => {
@@ -35,6 +36,8 @@ interface UseBrowsePageProps {
 }
 
 export function useBrowsePage({ user, toast }: UseBrowsePageProps) {
+  // Which wants list an add lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, targetName: wantsTargetName } = useWantsAddTarget();
   // --- STATE MANAGEMENT ---
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -182,7 +185,7 @@ export function useBrowsePage({ user, toast }: UseBrowsePageProps) {
 
   const handleAddToWants = async (card: any, printing: any, quantity: number = 1) => {
     if (!user) { toast({ title: "Login required", variant: "destructive" }); return; }
-    try { await addToWantsList(printing?.printing_id, quantity, 'medium', ''); toast({ title: "Added to wants list!", description: `${quantity}x ${card.name}` });
+    try { await addToWantsList(printing?.printing_id, quantity, 'medium', '', wantsTargetListId); toast({ title: wantsTargetName ? `Added to ${wantsTargetName}` : "Added to wants list!", description: `${quantity}x ${card.name}` });
     } catch (error: any) { toast({ title: "Error", description: "Failed to add to wants list.", variant: "destructive" }); }
   };
   

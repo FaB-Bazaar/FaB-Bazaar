@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { bindersClient, wantsClient } from "@/lib/client";
 import { formatWantsRemoved } from "@/lib/wants/format-wants-removed";
 import { useToast } from "@/hooks/use-toast";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 
 export function useBinderWantsActions({ user, refreshDeck, refreshWants }: {
   user: unknown;
@@ -16,6 +17,8 @@ export function useBinderWantsActions({ user, refreshDeck, refreshWants }: {
   refreshWants: () => Promise<unknown>;
 }) {
   const { toast } = useToast();
+  // Which wants list a tile's "add to wants" lands on (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, addedMessage: wantsAddedMessage } = useWantsAddTarget();
   const [binders, setBinders] = useState<Array<{ _id: string; name: string }>>([]);
   const [selectedBinderId, setSelectedBinderId] = useState<string>("");
 
@@ -60,9 +63,9 @@ export function useBinderWantsActions({ user, refreshDeck, refreshWants }: {
   };
 
   const handleAddToWants = async (printingId: string, cardName: string) => {
-    const result = await wantsClient.addWantsItem(printingId, 1, 'medium');
+    const result = await wantsClient.addWantsItem(printingId, 1, 'medium', wantsTargetListId);
     if (result.success) {
-      toast({ title: "Added to wants", description: cardName });
+      toast({ title: wantsAddedMessage, description: cardName });
       await refreshWants();
     } else {
       toast({ title: "Failed to add to wants", description: result.error, variant: "destructive" });

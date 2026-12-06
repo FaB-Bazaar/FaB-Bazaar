@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookOpen, Plus, Search, Filter, ChevronDown, ChevronUp, Loader2, ArrowLeftRight, Package, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
 import { useInView } from 'react-intersection-observer';
 import { useDebounce } from 'use-debounce';
 
@@ -79,6 +80,8 @@ export default function BinderPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
+  // Which wants list the tile's heart adds to (Main unless the user picked another)
+  const { targetListId: wantsTargetListId, addedMessage: wantsAddedMessage } = useWantsAddTarget();
 
   const binderId = params.binderId as string;
   const windowWidth = useWindowWidth();
@@ -745,12 +748,13 @@ const handleTradeRequestSent = async () => {
       }
   };
   
-  // Owner-only tile action: one copy of this printing onto the wants list.
+  // Owner-only tile action: one copy of this printing onto the wants list the
+  // user is adding to (Main unless they picked another in the header picker).
   const handleAddToWants = async (card: any) => {
     const name = card.display_name || card.name || "Card";
-    const result = await wantsClient.addWantsItem(card.printingId, 1, "medium");
+    const result = await wantsClient.addWantsItem(card.printingId, 1, "medium", wantsTargetListId);
     if (result.success) {
-      toast({ title: "Added to wants", description: name });
+      toast({ title: wantsAddedMessage, description: name });
     } else {
       toast({ title: "Failed to add to wants", description: result.error, variant: "destructive" });
     }

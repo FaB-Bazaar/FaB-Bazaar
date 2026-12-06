@@ -12,6 +12,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Heart, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { decksClient, wantsClient } from "@/lib/client";
+import { useWantsAddTarget } from "@/hooks/useWantsAddTarget";
+import { WantsAddTargetPicker } from "@/components/wants/WantsAddTargetPicker";
 import { FOILING_STYLES, SET_MAP } from "@/lib/fab-constants";
 import { AffiliateDisclosure } from "@/components/shared/AffiliateDisclosure";
 import { TcgAffiliateLink } from "@/components/tracking";
@@ -137,6 +139,8 @@ export default function PimpMyDeckPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wantsStatus, setWantsStatus] = useState<Record<string, "busy" | "done" | "error">>({});
+  // Which wants list the heart buttons add to (Main unless the user picked another)
+  const { targetListId: wantsTargetListId } = useWantsAddTarget();
 
   useEffect(() => {
     if (!deckId) return;
@@ -157,7 +161,7 @@ export default function PimpMyDeckPage() {
 
   const addToWants = async (printingId: string) => {
     setWantsStatus((s) => ({ ...s, [printingId]: "busy" }));
-    const result = await wantsClient.addWantsItem(printingId, 1);
+    const result = await wantsClient.addWantsItem(printingId, 1, 'medium', wantsTargetListId);
     setWantsStatus((s) => ({ ...s, [printingId]: result.success ? "done" : "error" }));
   };
 
@@ -172,6 +176,11 @@ export default function PimpMyDeckPage() {
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {data?.deckName ? `Back to ${data.deckName}` : "Back to deck"}
         </Link>
+
+        {/* Which wants list the heart buttons add to — only for someone with several lists */}
+        <div>
+          <WantsAddTargetPicker className="mt-1" />
+        </div>
 
         {/* The banner IS the page title (decorative text baked into the art). */}
         <div className="mx-auto mt-3 max-w-md">

@@ -30,7 +30,7 @@ export function resolveAddTarget<T extends ListRef>(lists: T[], storedId: string
 
 /** Confirmation text: names the list only for someone who has more than one. */
 export function addedToWantsMessage(target: Pick<ListRef, 'name'> | null, listCount: number): string {
-  return target && listCount > 1 ? `Added to ${target.name}` : 'Added to your wants';
+  return target && listCount > 1 ? `Added to ${target.name}` : 'Added to wants';
 }
 
 export function readStoredAddTarget(): string | null {
