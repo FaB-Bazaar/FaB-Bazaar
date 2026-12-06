@@ -144,3 +144,23 @@ export function collectorModeToast(unownedCount: number): { title: string; descr
     } in your collection — owned copies are hidden. 📖 adds one to your binder, ♥ adds it to your wants list.`,
   };
 }
+
+/**
+ * The still-missing copies (the tiles Collector Mode shows) as wants: one
+ * entry per printing with how many copies are missing, in display order.
+ * Left out: tokens (not cards anyone needs to buy) and the bench (cards under
+ * consideration, not part of the playable deck).
+ */
+export function missingWantsFromSections(
+  sections: Array<OwnershipSection<OwnershipTile & { category?: string }>>
+): Array<{ printingId: string; quantity: number }> {
+  const quantities = new Map<string, number>();
+  for (const section of sections) {
+    if (section.key === 'bench') continue;
+    for (const tile of section.tiles) {
+      if (tile.category === 'tokens') continue;
+      quantities.set(tile.printingId, (quantities.get(tile.printingId) ?? 0) + 1);
+    }
+  }
+  return [...quantities].map(([printingId, quantity]) => ({ printingId, quantity }));
+}

@@ -17,6 +17,7 @@ import {
   collectorModeToast,
   buildWantsMap,
   wantsBadgeTitle,
+  missingWantsFromSections,
 } from './collector-mode';
 
 const tile = (printingId: string, copyIndex = 0, cardUniqueId = `cu-${printingId}`) =>
@@ -245,5 +246,60 @@ describe('wantsBadgeTitle', () => {
 
   it('uses plural phrasing for multiple copies', () => {
     expect(wantsBadgeTitle('Snatch', 2)).toContain('2 copies');
+  });
+});
+
+describe('missingWantsFromSections', () => {
+  it('turns the missing copies into one want per printing, counting the copies', () => {
+    const wants = missingWantsFromSections([
+      { key: 'equipment', tiles: [{ printingId: 'tunic', copyIndex: 0 }] },
+      {
+        key: 'maindeck',
+        tiles: [
+          { printingId: 'cnc', copyIndex: 0 },
+          { printingId: 'cnc', copyIndex: 1 },
+          { printingId: 'snatch', copyIndex: 2 },
+        ],
+      },
+    ]);
+    expect(wants).toEqual([
+      { printingId: 'tunic', quantity: 1 },
+      { printingId: 'cnc', quantity: 2 },
+      { printingId: 'snatch', quantity: 1 },
+    ]);
+  });
+
+  it('adds up a printing that is missing in two sections', () => {
+    const wants = missingWantsFromSections([
+      { key: 'maindeck', tiles: [{ printingId: 'cnc', copyIndex: 0 }] },
+      { key: 'inventory', tiles: [{ printingId: 'cnc', copyIndex: 0 }] },
+    ]);
+    expect(wants).toEqual([{ printingId: 'cnc', quantity: 2 }]);
+  });
+
+  it('leaves tokens out — they are not cards anyone needs to buy', () => {
+    const wants = missingWantsFromSections([
+      {
+        key: 'unpitched',
+        tiles: [
+          { printingId: 'runechant', copyIndex: 0, category: 'tokens' },
+          { printingId: 'cnc', copyIndex: 0, category: 'maindeck' },
+        ],
+      },
+    ]);
+    expect(wants).toEqual([{ printingId: 'cnc', quantity: 1 }]);
+  });
+
+  it('leaves the bench out — those cards are not part of the deck', () => {
+    const wants = missingWantsFromSections([
+      { key: 'bench', tiles: [{ printingId: 'maybe', copyIndex: 0 }] },
+      { key: 'red', tiles: [{ printingId: 'cnc', copyIndex: 0 }] },
+    ]);
+    expect(wants).toEqual([{ printingId: 'cnc', quantity: 1 }]);
+  });
+
+  it('is empty when nothing is missing', () => {
+    expect(missingWantsFromSections([])).toEqual([]);
+    expect(missingWantsFromSections([{ key: 'maindeck', tiles: [] }])).toEqual([]);
   });
 });

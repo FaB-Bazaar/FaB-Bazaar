@@ -16,7 +16,8 @@ import RetryingImg from "@/components/shared/RetryingImg";
 import { cn } from "@/lib/utils";
 import { useIsTouchDevice } from "@/components/ui/use-client-env";
 import { useToast } from "@/hooks/use-toast";
-import { filterSectionsByOwnership, countUnownedTiles, collectorModeToast, wantsBadgeTitle } from "./collector-mode";
+import { filterSectionsByOwnership, countUnownedTiles, collectorModeToast, wantsBadgeTitle, missingWantsFromSections } from "./collector-mode";
+import { DeckMissingToWantsButton } from "./DeckMissingToWantsButton";
 import { classifyDeckZone } from "./deck-section-counts";
 import type { DeckDTO, DeckPrintingDTO, DeckCategory } from "@/lib/services/contracts/IDeckService";
 import type { OwnershipEntry, SwapTarget } from "@/hooks/deck/useDeckEditor";
@@ -2543,6 +2544,11 @@ export default function DeckEditorListView({ deck, ownershipMap, cardOwnershipMa
               </Select>
               {/* …and the wants list the ♥ buttons add to (only for someone with several lists) */}
               <WantsAddTargetPicker className="h-8 text-sm" />
+              {/* Or take them all at once: a wants list named after the deck */}
+              <DeckMissingToWantsButton
+                deckName={deck.name}
+                missing={missingWantsFromSections(filteredTileSections)}
+              />
             </div>
             )}
             <button
