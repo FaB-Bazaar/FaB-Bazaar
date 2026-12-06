@@ -27,6 +27,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
+import { wantsPageHref } from "@/lib/wants/active-list"
 import {
   Search, BookOpen, Layers, FileText, TrendingUp, Plus, Users, Trophy, Zap, Heart, Rss,
 } from "lucide-react"
@@ -52,6 +53,9 @@ interface MobileTabBarProps {
   loadDecksOnDemand: () => void
   navDeckSort: DeckSort
   setNavDeckSort: (v: DeckSort) => void
+  /** The user's wants lists (Main first); the non-Main ones are listed under Wants. */
+  wantsLists?: Array<{ id: string; name: string; isDefault: boolean; itemCount: number }>
+  loadWantsListsOnDemand?: () => void
 }
 
 const TAB = "flex-1 flex flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 min-h-12 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
@@ -61,6 +65,7 @@ export default function MobileTabBar({
   binders, bindersLoading, bindersHasPinned, loadBindersOnDemand,
   decks, decksLoading, decksHasPinned, loadDecksOnDemand,
   navDeckSort, setNavDeckSort,
+  wantsLists = [], loadWantsListsOnDemand,
 }: MobileTabBarProps) {
   const pathname = usePathname() || "/"
   const [collectionOpen, setCollectionOpen] = useState(false)
@@ -121,7 +126,7 @@ export default function MobileTabBar({
           {user ? (
             <button
               type="button"
-              onClick={() => { loadBindersOnDemand(); setCollectionOpen(true) }}
+              onClick={() => { loadBindersOnDemand(); loadWantsListsOnDemand?.(); setCollectionOpen(true) }}
               aria-haspopup="dialog"
               aria-expanded={collectionOpen}
               className={cn(TAB, tone(collectionActive))}
@@ -233,7 +238,19 @@ export default function MobileTabBar({
           </DrawerHeader>
           <div className="overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             <SheetLink href="/collection" icon={BookOpen}>Binders</SheetLink>
-            <SheetLink href="/wants" icon={FileText}>Wants List</SheetLink>
+            <SheetLink href="/wants" icon={FileText}>Wants</SheetLink>
+            {/* The user's other wants lists, indented under Wants (no room for a tab of their own) */}
+            {wantsLists.filter((list) => !list.isDefault).map((list) => (
+              <DrawerClose asChild key={list.id}>
+                <Link
+                  href={wantsPageHref(list)}
+                  className="flex items-center justify-between gap-3 pl-12 pr-4 py-3 text-base text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <span className="truncate">{list.name}</span>
+                  <span className="text-sm tabular-nums shrink-0">{list.itemCount}</span>
+                </Link>
+              </DrawerClose>
+            ))}
             <SheetLink href="/daily" icon={TrendingUp}>Daily Movers</SheetLink>
             <SheetLink href="/feed" icon={Rss}>Feeds</SheetLink>
 

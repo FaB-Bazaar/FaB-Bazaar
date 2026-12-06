@@ -22,6 +22,11 @@ import { WantsHeader } from "@/components/wants/WantsHeader";
 import { WantsFilterSidebar } from "@/components/wants/WantsFilterSidebar";
 import { WantsListSwitcher, type WantsListTab } from "@/components/wants/WantsListSwitcher";
 import { pickActiveList, wantsPageHref, wantsListShareHref } from "@/lib/wants/active-list";
+import {
+  consumeNewWantsListRequest,
+  NEW_WANTS_LIST_EVENT,
+  WANTS_LISTS_UPDATED_EVENT,
+} from "@/lib/wants/new-list-request";
 import { useCookieBannerInset } from "@/hooks/useCookieBannerInset";
 
 // Client service for API calls
@@ -74,6 +79,22 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
   const [lists, setLists] = useState<WantsListTab[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const activeList = lists.find(l => l.id === activeListId) ?? null;
+
+  // "New list" asked for from the navbar: open the create dialog — on mount
+  // when the request was made before this view existed, or on the event when
+  // it was already open.
+  const [createRequest, setCreateRequest] = useState(0);
+  useEffect(() => {
+    const open = () => {
+      if (consumeNewWantsListRequest()) setCreateRequest(n => n + 1);
+    };
+    open();
+    window.addEventListener(NEW_WANTS_LIST_EVENT, open);
+    return () => window.removeEventListener(NEW_WANTS_LIST_EVENT, open);
+  }, []);
+
+  // Tell the navbar's Wants menu that the lists changed.
+  const announceListsChanged = () => window.dispatchEvent(new Event(WANTS_LISTS_UPDATED_EVENT));
 
   // Selection UX splits by viewport (binder-page pattern): on mobile the
   // bottom sheet opens whenever cards are selected and closes when the
@@ -185,6 +206,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     if (!result.success) return result.error || 'Could not create the list';
     const created: WantsListTab = { ...result.data, itemCount: 0 };
     setLists(prev => [...prev, created]);
+    announceListsChanged();
     showList(created);
     return null;
   };
@@ -193,6 +215,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     const result = await wantsClient.updateWantsList(list.id, { name });
     if (!result.success) return result.error || 'Could not rename the list';
     setLists(prev => prev.map(l => (l.id === list.id ? { ...l, name: result.data.name } : l)));
+    announceListsChanged();
     return null;
   };
 
@@ -201,6 +224,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     if (!result.success) return result.error || 'Could not delete the list';
     const remaining = lists.filter(l => l.id !== list.id);
     setLists(remaining);
+    announceListsChanged();
     const main = pickActiveList(remaining, null);
     if (main) showList(main);
     return null;
@@ -526,6 +550,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
           onCreate={handleCreateList}
           onRename={handleRenameList}
           onDelete={handleDeleteList}
+          createRequest={createRequest}
         />
       )}
 

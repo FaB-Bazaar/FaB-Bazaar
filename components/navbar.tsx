@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { safeCallbackUrl } from "@/lib/auth/safe-callback-url"
 import { Button } from "@/components/ui/button"
 import {
@@ -63,6 +63,8 @@ import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { FoilEffectsToggle } from '@/components/FoilEffectsToggle'
 import MobileSearch from '@/components/search/MobileSearch'
 import MobileTabBar from '@/components/navbar/MobileTabBar'
+import { wantsPageHref } from '@/lib/wants/active-list'
+import { requestNewWantsList, WANTS_LISTS_UPDATED_EVENT } from '@/lib/wants/new-list-request'
 import { profileHref, displayUsername } from '@/lib/utils/display-username'
 import { handleSignOut } from "@/app/actions/auth"
 
@@ -77,6 +79,12 @@ export default function Navbar() {
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
   const [mobileCollectionExpanded, setMobileCollectionExpanded] = useState(false)
   const [mobileDecksExpanded, setMobileDecksExpanded] = useState(false) // DECKS-FEATURE
+  const [mobileWantsExpanded, setMobileWantsExpanded] = useState(false)
+  // The signed-in user's wants lists (Main first) for the Wants menu
+  const [wantsLists, setWantsLists] = useState<Array<{ id: string; name: string; isDefault: boolean; itemCount: number }>>([])
+  const [wantsListsLoaded, setWantsListsLoaded] = useState(false)
+  const [wantsListsLoading, setWantsListsLoading] = useState(false)
+  const router = useRouter()
   const [mobileStoresExpanded, setMobileStoresExpanded] = useState(false)
   const pathname = usePathname()
   const { user, logout } = useAuth()
@@ -143,6 +151,28 @@ export default function Navbar() {
   }
   
 
+  const fetchWantsLists = () =>
+    fetch('/api/wants/lists')
+      .then(res => res.json())
+      .then(data => setWantsLists(data.success && Array.isArray(data.data) ? data.data : []))
+      .catch(() => setWantsLists([]))
+
+  const loadWantsListsOnDemand = () => {
+    if (wantsListsLoaded || wantsListsLoading || !user) return
+    setWantsListsLoading(true)
+    fetchWantsLists().finally(() => {
+      setWantsListsLoaded(true)
+      setWantsListsLoading(false)
+    })
+  }
+
+  // "New list" from the nav: hand the request to the wants page, which opens
+  // its create dialog (works whether or not that page is already open).
+  const startNewWantsList = () => {
+    requestNewWantsList()
+    router.push('/wants')
+  }
+
   const loadStoresOnDemand = () => {
     if (storesLoaded || storesLoading || !user) return
     setStoresLoading(true)
@@ -187,7 +217,7 @@ export default function Navbar() {
   // loaders stay as the fallback for a click that beats this.)
   useEffect(() => {
     if (!user) return
-    const preload = () => { loadBindersOnDemand(); loadDecksOnDemand(); loadStoresOnDemand() }
+    const preload = () => { loadBindersOnDemand(); loadDecksOnDemand(); loadStoresOnDemand(); loadWantsListsOnDemand() }
     if (typeof window.requestIdleCallback === "function") {
       const id = window.requestIdleCallback(preload, { timeout: 2000 })
       return () => window.cancelIdleCallback(id)
@@ -234,6 +264,8 @@ export default function Navbar() {
     }
     
 
+    // The wants page announces list changes (created / renamed / deleted)
+    window.addEventListener(WANTS_LISTS_UPDATED_EVENT, fetchWantsLists)
     window.addEventListener('bindersUpdated', handleBindersUpdate)
     window.addEventListener('binderCreated', handleBindersUpdate)
     window.addEventListener('binderDeleted', handleBindersUpdate)
@@ -244,6 +276,7 @@ export default function Navbar() {
     window.addEventListener('deckDeleted', handleDecksUpdate)
 
     return () => {
+      window.removeEventListener(WANTS_LISTS_UPDATED_EVENT, fetchWantsLists)
       window.removeEventListener('bindersUpdated', handleBindersUpdate)
       window.removeEventListener('binderCreated', handleBindersUpdate)
       window.removeEventListener('binderDeleted', handleBindersUpdate)
@@ -262,6 +295,8 @@ export default function Navbar() {
       setBindersLoaded(false)
       setFollowedStores([])
       setStoresLoaded(false)
+      setWantsLists([])
+      setWantsListsLoaded(false)
       return
     }
 
@@ -478,12 +513,6 @@ export default function Navbar() {
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild>
-            <Link href="/wants" className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700">
-              <FileText className="h-4 w-4 mr-2" />
-              Wants List
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
             <Link href="/daily" className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <TrendingUp className="h-4 w-4 mr-2" />
               Daily Movers
@@ -689,6 +718,73 @@ export default function Navbar() {
     )
   }
 
+  /* Wants dropdown: the user's wants lists, the way Decks lists decks */
+  const renderWantsDropdown = () => {
+    if (!user) return null
+
+    const active = pathname.startsWith("/wants")
+    return (
+      <DropdownMenu onOpenChange={(open) => open && loadWantsListsOnDemand()}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="nav-wants"
+            className={`flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors duration-200 ${active ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-700" : "text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-100"}`}
+          >
+            Wants
+            <ChevronDown className="h-4 w-4 ml-1" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          data-testid="nav-wants-menu"
+          className="w-80 bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700"
+        >
+          <DropdownMenuItem asChild>
+            <Link href="/wants" className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700">
+              <FileText className="h-4 w-4 mr-2" />
+              My Wants
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={startNewWantsList}
+            className="w-full cursor-pointer text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            New list
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator className="bg-gray-200 dark:bg-gray-700" />
+          <div className="px-2 py-1 text-xs text-gray-600 dark:text-gray-300">Your lists</div>
+
+          {wantsListsLoading ? (
+            <DropdownMenuItem disabled>
+              <span className="text-sm text-gray-600 dark:text-gray-300">Loading lists...</span>
+            </DropdownMenuItem>
+          ) : (
+            wantsLists.map((list) => (
+              <DropdownMenuItem key={list.id} asChild>
+                <Link
+                  href={wantsPageHref(list)}
+                  data-testid="nav-wants-list"
+                  className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+                >
+                  <span className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate flex-1 min-w-0">
+                    {list.name}
+                  </span>
+                  <span className="text-sm text-gray-600 dark:text-gray-300 tabular-nums ml-2 shrink-0">
+                    {list.itemCount}
+                  </span>
+                </Link>
+              </DropdownMenuItem>
+            ))
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
   /* Your Stores dropdown */
   const renderStoresDropdown = () => {
     if (!user) return null
@@ -847,6 +943,9 @@ export default function Navbar() {
 
               {/* Your Decks Dropdown */}
               {renderDecksDropdown()}
+
+              {/* Wants Dropdown */}
+              {renderWantsDropdown()}
 
               {/* Your Stores Dropdown */}
               {renderStoresDropdown()}
@@ -1127,9 +1226,6 @@ export default function Navbar() {
                           <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">Scan Cards</div>
                         </Link>
                       )}
-                      <Link href="/wants" onClick={() => setIsMenuOpen(false)}>
-                        <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">Wants List</div>
-                      </Link>
                       <Link href="/daily" onClick={() => setIsMenuOpen(false)}>
                         <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">Daily Movers</div>
                       </Link>
@@ -1148,6 +1244,47 @@ export default function Navbar() {
                         ))
                       ) : (
                         <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">No binders yet</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Wants - Expandable */}
+                <div>
+                  <button
+                    onClick={() => { loadWantsListsOnDemand(); setMobileWantsExpanded(!mobileWantsExpanded); }}
+                    aria-expanded={mobileWantsExpanded}
+                    className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    <div className="flex items-center">
+                      <FileText className="h-5 w-5 mr-3" />
+                      Wants
+                    </div>
+                    <ChevronDown className={`h-4 w-4 transition-transform ${mobileWantsExpanded ? 'rotate-180' : ''}`} />
+                  </button>
+                  {mobileWantsExpanded && (
+                    <div className="bg-gray-50 dark:bg-gray-700/50 py-1">
+                      <Link href="/wants" onClick={() => setIsMenuOpen(false)}>
+                        <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">My Wants</div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => { setIsMenuOpen(false); startNewWantsList(); }}
+                        className="w-full text-left px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                      >
+                        New list
+                      </button>
+                      {wantsListsLoading ? (
+                        <div className="px-3 py-2 text-sm text-gray-600 dark:text-gray-300">Loading...</div>
+                      ) : (
+                        wantsLists.filter((list) => !list.isDefault).map((list) => (
+                          <Link key={list.id} href={wantsPageHref(list)} onClick={() => setIsMenuOpen(false)}>
+                            <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-between gap-2">
+                              <span className="truncate">{list.name}</span>
+                              <span className="tabular-nums shrink-0">{list.itemCount}</span>
+                            </div>
+                          </Link>
+                        ))
                       )}
                     </div>
                   )}
@@ -1321,6 +1458,8 @@ export default function Navbar() {
        loadDecksOnDemand={loadDecksOnDemand}
        navDeckSort={navDeckSort}
        setNavDeckSort={setNavDeckSort}
+       wantsLists={wantsLists}
+       loadWantsListsOnDemand={loadWantsListsOnDemand}
      />
    </>
  )

@@ -1,7 +1,7 @@
 // components/wants/WantsListSwitcher.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +47,8 @@ interface WantsListSwitcherProps {
   onCreate: (name: string) => Promise<string | null>;
   onRename: (list: WantsListTab, name: string) => Promise<string | null>;
   onDelete: (list: WantsListTab) => Promise<string | null>;
+  /** Bump to open the "New list" dialog from outside (the navbar's "New list"). */
+  createRequest?: number;
 }
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
@@ -63,6 +65,7 @@ export function WantsListSwitcher({
   onCreate,
   onRename,
   onDelete,
+  createRequest = 0,
 }: WantsListSwitcherProps) {
   const active = lists.find((l) => l.id === activeListId) ?? null;
 
@@ -78,6 +81,11 @@ export function WantsListSwitcher({
     setError(null);
     setNameDialog("create");
   };
+
+  // Opened from outside: each bump of `createRequest` opens the dialog once.
+  useEffect(() => {
+    if (createRequest > 0) openCreate();
+  }, [createRequest]);
   const openRename = () => {
     setName(active?.name ?? "");
     setError(null);
