@@ -244,6 +244,21 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     return null;
   };
 
+  // Cards moved to another list: they leave this view and the selection, and
+  // the destination's tab count goes up (a card already there merges, so the
+  // count is refreshed from the server rather than guessed).
+  const handleMoveComplete = async (printingIds: string[]) => {
+    const moved = new Set(printingIds);
+    setCards(prev => prev.filter((card: any) => !moved.has(card.id)));
+    setSelectedForAcquire(prev => prev.filter(card => !moved.has(card.id)));
+    const listsResult = await wantsClient.getWantsLists();
+    if (listsResult.success && Array.isArray(listsResult.data)) setLists(listsResult.data);
+    announceListsChanged();
+  };
+
+  // The other lists a selected card can be moved to
+  const moveTargets = lists.filter(l => l.id !== activeListId).map(l => ({ id: l.id, name: l.name }));
+
   // The selected tab shows the live card count; the others what was loaded.
   const listTabs: WantsListTab[] = lists.map(l => (l.id === activeListId ? { ...l, itemCount: cards.length } : l));
 
@@ -825,6 +840,9 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
           }}
           onClearSelected={() => setSelectedForAcquire([])}
           onAcquireComplete={handleAcquireComplete}
+          fromListId={activeListId}
+          moveTargets={moveTargets}
+          onMoveComplete={handleMoveComplete}
         />
       ) : (
         <AcquireSelectedCardsPanel
@@ -836,6 +854,9 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
           }}
           onClearSelected={() => setSelectedForAcquire([])}
           onAcquireComplete={handleAcquireComplete}
+          fromListId={activeListId}
+          moveTargets={moveTargets}
+          onMoveComplete={handleMoveComplete}
         />
       )}
 

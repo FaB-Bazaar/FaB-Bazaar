@@ -6,7 +6,8 @@
 //  - AcquireSelectedCardsPanel — desktop docked right rail, modeled on
 //    components/binder/SelectedCardsSidebar. Non-modal so the grid stays
 //    clickable while selecting multiple cards.
-// Both share the same per-card row and binder-picker + acquire controls.
+// Both share the same per-card row and binder-picker + acquire controls, plus
+// "Move to list" for someone with more than one wants list.
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -14,11 +15,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerFooter } from "@/components/ui/drawer";
-import { X, Plus, Minus, PackageCheck } from "lucide-react";
+import { X, Plus, Minus, PackageCheck, ArrowRightLeft, ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { getCardImageUrl } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { bindersClient } from "@/lib/client";
-import { acquireWantsItems } from "@/lib/client/wants-client";
+import { acquireWantsItems, moveWantsItems } from "@/lib/client/wants-client";
 import type { AcquiredCard } from "./MarkAcquiredDialog";
 
 const AcquireSelectedCardItem = ({ card, onQuantityChange, onRemove }: any) => {
@@ -161,7 +169,77 @@ const AcquireControls = ({
   );
 };
 
-interface AcquireSelectedCardsSheetProps {
+/** Moving the selected cards to another of the owner's wants lists. */
+export interface WantsMoveProps {
+  /** The list the cards are on now. */
+  fromListId?: string | null;
+  /** The owner's OTHER lists. Empty or omitted = no move control. */
+  moveTargets?: Array<{ id: string; name: string }>;
+  /** Called with the printing ids that left this list, and where they went. */
+  onMoveComplete?: (printingIds: string[], target: { id: string; name: string }) => void;
+}
+
+// "Move to list": the selected cards leave this list for another, whole (all
+// copies — the per-card stepper above is only for marking as acquired). A
+// card already on the target list is merged there. Renders nothing for
+// someone with a single list.
+const MoveToListControl = ({
+  selectedCards,
+  fromListId,
+  moveTargets = [],
+  onMoveComplete,
+  onDone,
+}: WantsMoveProps & { selectedCards: any[]; onDone?: () => void }) => {
+  const { toast } = useToast();
+  const [moving, setMoving] = useState(false);
+
+  if (!fromListId || moveTargets.length === 0) return null;
+
+  const moveTo = async (target: { id: string; name: string }) => {
+    const printingIds = selectedCards.map((card) => String(card.id));
+    if (printingIds.length === 0 || moving) return;
+    setMoving(true);
+    try {
+      const result = await moveWantsItems(fromListId, target.id, printingIds);
+      if (!result.success) throw new Error(result.error || "Could not move the cards");
+      const moved = result.data?.moved ?? printingIds.length;
+      toast({ title: `Moved ${moved} card${moved === 1 ? "" : "s"} to ${target.name}` });
+      onMoveComplete?.(printingIds, target);
+      onDone?.();
+    } catch (err: any) {
+      toast({ title: "Could not move the cards", description: err.message, variant: "destructive" });
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          data-testid="wants-move-to-list"
+          disabled={moving || selectedCards.length === 0}
+          className="w-full flex items-center gap-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          <ArrowRightLeft className="h-4 w-4" />
+          {moving ? "Moving…" : "Move to list"}
+          <ChevronDown className="h-4 w-4 ml-auto" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>Move the selected cards to</DropdownMenuLabel>
+        {moveTargets.map((target) => (
+          <DropdownMenuItem key={target.id} onSelect={() => moveTo(target)} className="text-base">
+            <span className="truncate">{target.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+interface AcquireSelectedCardsSheetProps extends WantsMoveProps {
   selectedCards: any[];
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -179,6 +257,9 @@ export const AcquireSelectedCardsSheet = ({
   onRemoveSelected,
   onClearSelected,
   onAcquireComplete,
+  fromListId,
+  moveTargets,
+  onMoveComplete,
 }: AcquireSelectedCardsSheetProps) => {
   const totalCards = selectedCards.reduce((sum: number, card: any) => sum + (card.quantity || 1), 0);
 
@@ -213,6 +294,13 @@ export const AcquireSelectedCardsSheet = ({
               onAcquireComplete={onAcquireComplete}
               onDone={() => onOpenChange(false)}
             />
+            <MoveToListControl
+              selectedCards={selectedCards}
+              fromListId={fromListId}
+              moveTargets={moveTargets}
+              onMoveComplete={onMoveComplete}
+              onDone={() => onOpenChange(false)}
+            />
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" onClick={() => { onClearSelected(); onOpenChange(false); }}>
                 Clear All
@@ -228,7 +316,7 @@ export const AcquireSelectedCardsSheet = ({
   );
 };
 
-interface AcquireSelectedCardsPanelProps {
+interface AcquireSelectedCardsPanelProps extends WantsMoveProps {
   selectedCards: any[];
   onQuantityChange: (cardId: string, newQuantity: number) => void;
   onRemoveSelected: (index: number) => void;
@@ -245,6 +333,9 @@ export const AcquireSelectedCardsPanel = ({
   onRemoveSelected,
   onClearSelected,
   onAcquireComplete,
+  fromListId,
+  moveTargets,
+  onMoveComplete,
 }: AcquireSelectedCardsPanelProps) => {
   if (selectedCards.length === 0) return null;
 
@@ -284,6 +375,12 @@ export const AcquireSelectedCardsPanel = ({
         <AcquireControls
           selectedCards={selectedCards}
           onAcquireComplete={onAcquireComplete}
+        />
+        <MoveToListControl
+          selectedCards={selectedCards}
+          fromListId={fromListId}
+          moveTargets={moveTargets}
+          onMoveComplete={onMoveComplete}
         />
         <Button variant="outline" className="w-full" onClick={onClearSelected}>
           Clear All
