@@ -33,6 +33,7 @@ import { tradeInterestFeedback } from "@/lib/discord/trade-interest-feedback";
 import { displayUsername } from "@/lib/utils/display-username";
 import { tradeCardDetails, tradeCardPriceLine, tradeCartTotals } from "@/lib/binder/trade-cart";
 import { TradeRequestReviewDialog } from "./TradeRequestReviewDialog";
+import { useCookieBannerInset } from "@/hooks/useCookieBannerInset";
 
 interface TradeRequestSidebarProps {
   selectedCards: any[];
@@ -213,6 +214,7 @@ export const TradeRequestSidebar: React.FC<TradeRequestSidebarProps> = ({
   onTradeRequestSent
 }) => {
   const { toast } = useToast();
+  const cookieBannerInset = useCookieBannerInset();
   const router = useRouter();
   const [isSending, setIsSending] = useState(false);
   const [isNotifying, setIsNotifying] = useState(false);
@@ -445,7 +447,14 @@ const handleCopyToClipboard = async () => {
   if (!sidebarOpen) return null;
 
   return (
-    <div data-testid="trade-request-sidebar" className="fixed right-0 top-0 h-full w-72 bg-background border-l border-border shadow-lg z-50 flex flex-col">
+    // Bottom padding keeps the footer buttons (Notify, Send…) above the cookie
+    // banner while it is showing — the banner otherwise covers them and
+    // swallows the clicks.
+    <div
+      data-testid="trade-request-sidebar"
+      className="fixed right-0 top-0 h-full w-72 bg-background border-l border-border shadow-lg z-50 flex flex-col"
+      style={{ paddingBottom: cookieBannerInset }}
+    >
       <div className="flex items-center justify-between p-4 border-b border-border">
         <div className="flex items-center gap-2 min-w-0">
           <ArrowLeftRight className="h-5 w-5 text-primary flex-shrink-0" />

@@ -19,6 +19,7 @@ import { tradeInterestFeedback } from "@/lib/discord/trade-interest-feedback";
 import { displayUsername } from "@/lib/utils/display-username";
 import { formatPrice } from "@/lib/pricing/price-source";
 import { tradeCardDetails, tradeCardPriceLine, tradeCartTotals } from "@/lib/binder/trade-cart";
+import { useCookieBannerInset } from "@/hooks/useCookieBannerInset";
 
 // A simplified card item specifically for the mobile sheet
 const MobileTradeCardItem = ({ card, onQuantityChange, onRemove }: any) => {
@@ -65,6 +66,7 @@ export const MobileTradeRequestSheet = ({
   onTradeRequestSent
 }: any) => {
   const { toast } = useToast();
+  const cookieBannerInset = useCookieBannerInset();
   const router = useRouter();
   const [isSending, setIsSending] = useState(false);
   const [isNotifying, setIsNotifying] = useState(false);
@@ -229,7 +231,11 @@ export const MobileTradeRequestSheet = ({
               />
             ))}
           </div>
-          <DrawerFooter className="shrink-0 pt-2 gap-2 border-t border-border">
+          {/* Extra bottom padding keeps the buttons above the cookie banner while it is showing */}
+          <DrawerFooter
+            className="shrink-0 pt-2 gap-2 border-t border-border"
+            style={cookieBannerInset > 0 ? { paddingBottom: cookieBannerInset + 16 } : undefined}
+          >
             {hasInvalidCards && (
                 <div className="flex items-center gap-2 p-2 text-xs text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/20 rounded-md">
                     <ShieldAlert className="h-4 w-4 flex-shrink-0" />
