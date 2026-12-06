@@ -16,6 +16,9 @@ import {
 import { PricingStatus } from './PricingStatus';
 import { profileHref, displayUsername } from '@/lib/utils/display-username';
 import { formatPrice, type PriceSource } from '@/lib/pricing/price-source';
+import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
+import { shareLinkNotice, tradeDiscoveryHint } from '@/lib/binder/visibility';
 
 interface BinderHeaderProps {
   binder: any;
@@ -36,6 +39,8 @@ interface BinderHeaderProps {
   /** Non-owner viewers: fill the trade request from the viewer's wants list. */
   onAddMyWants?: (match: 'exact' | 'loose') => void;
   addingWants?: boolean;
+  /** Owner only: jump to the binder settings (used by the private-link notice). */
+  onOpenSettings?: () => void;
 }
 
 export const BinderHeader: React.FC<BinderHeaderProps> = ({
@@ -51,7 +56,10 @@ export const BinderHeader: React.FC<BinderHeaderProps> = ({
   priceUpdatedAt,
   onAddMyWants,
   addingWants = false,
+  onOpenSettings,
 }) => {
+  const { toast } = useToast();
+  const discoveryHint = editable ? tradeDiscoveryHint(binder, stats.forTradeCount) : null;
   const [linkCopied, setLinkCopied] = useState(false);
   const [shortcutGuideOpen, setShortcutGuideOpen] = useState(false);
   const [isMac, setIsMac] = useState(true);
@@ -66,6 +74,21 @@ export const BinderHeader: React.FC<BinderHeaderProps> = ({
     navigator.clipboard.writeText(window.location.href).then(() => {
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2000);
+
+      // A private binder's link only works for its owner — say so, with the
+      // fix, so the person they send it to doesn't hit an access error.
+      const notice = editable ? shareLinkNotice(binder) : null;
+      if (notice) {
+        toast({
+          ...notice,
+          duration: 10000,
+          action: onOpenSettings ? (
+            <ToastAction altText="Open binder settings" onClick={onOpenSettings}>
+              Open settings
+            </ToastAction>
+          ) : undefined,
+        });
+      }
     });
   };
 
@@ -114,6 +137,21 @@ export const BinderHeader: React.FC<BinderHeaderProps> = ({
         <span className="text-gray-600 dark:text-gray-400">
           {stats.totalCards} cards • {stats.forTradeCount} for trade
         </span>
+
+        {/* Owner only, quiet by design: a muted inline label (no toast, no
+            banner) when for-trade cards can't be found by other people.
+            Desktop only — never shown on phones. */}
+        {discoveryHint && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title={discoveryHint.detail}
+            aria-label={discoveryHint.detail}
+            className="hidden md:inline-block text-gray-500 dark:text-gray-400 underline decoration-dotted underline-offset-2 hover:text-gray-900 dark:hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-sm"
+          >
+            {discoveryHint.label}
+          </button>
+        )}
 
         {stats.estimatedValue > 0 && (
           <span className="text-green-600 dark:text-green-400 font-semibold">

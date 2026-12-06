@@ -14,6 +14,7 @@ import {
 import { Share2, Link, Clipboard, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getSetName, getRarityName, getFoilingName } from "@/lib/fab-formatters";
+import { shareLinkNotice } from "@/lib/binder/visibility";
 
 interface ShareBinderButtonProps {
   binder: any;
@@ -23,10 +24,6 @@ interface ShareBinderButtonProps {
 export const ShareBinderButton: React.FC<ShareBinderButtonProps> = ({ binder, cards }) => {
   const { toast } = useToast();
   const [copied, setCopied] = useState<'link' | 'text' | null>(null);
-
-  if (!binder?.isPublic && !binder?.visibility?.level === 'public') {
-    return null;
-  }
 
   const handleCopy = (type: 'link' | 'text') => {
     let contentToCopy = '';
@@ -48,9 +45,13 @@ export const ShareBinderButton: React.FC<ShareBinderButtonProps> = ({ binder, ca
 
     navigator.clipboard.writeText(contentToCopy).then(() => {
       setCopied(type);
-      toast({
-        title: `Copied ${type === 'link' ? 'link' : 'list'} to clipboard!`,
-      });
+      // A private binder's link only works for its owner — tell them how to fix it.
+      const notice = type === 'link' ? shareLinkNotice(binder) : null;
+      toast(
+        notice
+          ? { ...notice, duration: 10000 }
+          : { title: `Copied ${type === 'link' ? 'link' : 'list'} to clipboard!` }
+      );
       setTimeout(() => setCopied(null), 2000);
     }).catch(err => {
       console.error('Failed to copy:', err);

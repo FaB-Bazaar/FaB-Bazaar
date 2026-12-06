@@ -20,7 +20,7 @@ export function AccessDeniedScreen({ signInHref }: AccessDeniedScreenProps) {
         <p className="text-gray-600 dark:text-gray-300 mb-6">
           {signInHref
             ? "This binder is private. If it's yours, sign in to view it."
-            : "This binder is private and you don't have permission to view it."}
+            : "This binder is private. To view it, ask its owner to set it to Public or Unlisted in the binder settings."}
         </p>
         <div className="flex items-center justify-center gap-3">
           {signInHref && (

@@ -1031,6 +1031,7 @@ const SuperSlamDisclosure = () => {
             onRefreshStats={handleRefreshStats}
             onAddMyWants={isTradeViewer ? handleAddMyWants : undefined}
             addingWants={addingWants}
+            onOpenSettings={editable ? () => setActiveTab("settings") : undefined}
             cardsCount={pagination?.totalCards || 0}
             priceUpdatedAt={priceSource === 'cardmarket' ? cardmarketPriceUpdatedAt : priceUpdatedAt}
           />
