@@ -68,6 +68,19 @@ describe('GET /api/wants', () => {
     expect(svc.getUserWants).toHaveBeenCalledWith('u1', { viewerId: 'u1' }, expect.anything());
   });
 
+  it('tells the page which list each card is on', async () => {
+    svc.getUserWants.mockResolvedValue({
+      success: true,
+      data: { items: [{ printingId: 'p1', wantsListId: 'l1', quantity: 1, addedAt: new Date() }], total: 1, page: 1, pages: 1 },
+    } as any);
+    vi.mocked(userService.getBasicInfo).mockResolvedValue({ success: true, data: { _id: 'u1', username: 'o' } } as any);
+
+    const res = await wantsGET(req('/api/wants?listId=l1'));
+    const json = await res.json();
+
+    expect(json.wantsList.cards[0]).toMatchObject({ id: 'p1', wantsListId: 'l1' });
+  });
+
   it('reads another user\'s wants as the signed-in user, never as that user', async () => {
     await wantsGET(req('/api/wants?userId=someone-else'));
     expect(svc.getUserWants).toHaveBeenCalledWith('someone-else', { viewerId: 'u1' }, expect.anything());

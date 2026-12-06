@@ -21,6 +21,8 @@ interface WantsCardProps {
     name: string;
     quantity: number;
     priority: string;
+    /** The wants list this card is on (set when the page shows one list). */
+    wantsListId?: string;
     printingId?: string;
     defaultPrintingId?: string;
     printingDetails: {
@@ -244,14 +246,16 @@ const WantsCard: React.FC<WantsCardProps> = ({
         }}
         onSwap={async (newPrinting) => {
           const currentPrintingId = printingDetails?.printing_id || card.printingId || card.id || '';
-          const removeResult = await wantsClient.removeWantsItem(currentPrintingId, true);
+          // Swap within the list this card is on
+          const removeResult = await wantsClient.removeWantsItem(currentPrintingId, true, undefined, card.wantsListId);
           if (!removeResult.success) {
             return { success: false, error: removeResult.error || 'Failed to remove old printing' };
           }
           const addResult = await wantsClient.addWantsItem(
             newPrinting.printing_id,
             card.quantity,
-            card.priority as 'high' | 'medium' | 'low'
+            card.priority as 'high' | 'medium' | 'low',
+            card.wantsListId
           );
           return { success: addResult.success, error: addResult.success ? undefined : addResult.error };
         }}

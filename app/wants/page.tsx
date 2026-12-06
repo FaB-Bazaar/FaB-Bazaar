@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, SlidersHorizontal, Filter, ChevronDown, ChevronUp, X, PackageCheck } from "lucide-react";
+import { Search, SlidersHorizontal, Filter, ChevronDown, ChevronUp, X, PackageCheck, Plus } from "lucide-react";
 import { FOILING_MAP, RARITY_MAP, SET_MAP } from "@/lib/fab-constants";
 import { formatWantsExport } from "@/lib/wants/export-format";
 import CardSearchDialog from "@/components/dialogs/cards/card-search-dialog";
@@ -15,6 +15,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AffiliateDisclosure } from "@/components/shared/AffiliateDisclosure";
 import { WantsHeader } from "@/components/wants/WantsHeader";
 import { WantsFilterSidebar } from "@/components/wants/WantsFilterSidebar";
+import { WantsListSwitcher, type WantsListTab } from "@/components/wants/WantsListSwitcher";
+import { pickActiveList, wantsPageHref } from "@/lib/wants/active-list";
 import { useCookieBannerInset } from "@/hooks/useCookieBannerInset";
 
 // Client service for API calls
@@ -60,6 +62,13 @@ export default function NewWantsPage() {
   const cookieBannerInset = useCookieBannerInset();
   const isMobile = useIsMobile();
 
+  // The page works on ONE wants list at a time: the one named by ?list=<slug>,
+  // else Main. `activeListId` stays null only if the lists could not be
+  // loaded, in which case the page falls back to the combined view.
+  const [lists, setLists] = useState<WantsListTab[]>([]);
+  const [activeListId, setActiveListId] = useState<string | null>(null);
+  const activeList = lists.find(l => l.id === activeListId) ?? null;
+
   // Selection UX splits by viewport (binder-page pattern): on mobile the
   // bottom sheet opens whenever cards are selected and closes when the
   // selection empties; on desktop a docked right panel renders instead —
@@ -71,15 +80,25 @@ export default function NewWantsPage() {
   const desktopPanelOpen = !isMobile && selectedForAcquire.length > 0;
 
   useEffect(() => {
-    fetchWantsList();
+    loadListsThenWants();
   }, []);
 
-  const fetchWantsList = async () => {
+  const loadListsThenWants = async () => {
+    const slug = new URLSearchParams(window.location.search).get('list');
+    const listsResult = await wantsClient.getWantsLists();
+    const loaded: WantsListTab[] = listsResult.success && Array.isArray(listsResult.data) ? listsResult.data : [];
+    const active = pickActiveList(loaded, slug);
+    setLists(loaded);
+    setActiveListId(active?.id ?? null);
+    await fetchWantsList(active?.id);
+  };
+
+  const fetchWantsList = async (listId?: string | null) => {
     try {
       setLoading(true);
       setError(null);
 
-      const result = await wantsClient.getUserWants();
+      const result = await wantsClient.getUserWants(listId ? { wantsListId: listId } : undefined);
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to fetch wants list');
@@ -144,13 +163,57 @@ export default function NewWantsPage() {
     return 0;
   });
 
+  // --- Wants lists: switch, create, rename, delete -------------------------
+
+  const showList = async (list: WantsListTab) => {
+    setActiveListId(list.id);
+    setSelectedForAcquire([]);
+    clearAllFilters();
+    // Main keeps the plain /wants address; other lists are named in it
+    window.history.replaceState(null, '', wantsPageHref(list));
+    await fetchWantsList(list.id);
+  };
+
+  const handleSelectList = (list: WantsListTab) => {
+    if (list.id !== activeListId) void showList(list);
+  };
+
+  const handleCreateList = async (name: string): Promise<string | null> => {
+    const result = await wantsClient.createWantsList({ name });
+    if (!result.success) return result.error || 'Could not create the list';
+    const created: WantsListTab = { ...result.data, itemCount: 0 };
+    setLists(prev => [...prev, created]);
+    await showList(created);
+    return null;
+  };
+
+  const handleRenameList = async (list: WantsListTab, name: string): Promise<string | null> => {
+    const result = await wantsClient.updateWantsList(list.id, { name });
+    if (!result.success) return result.error || 'Could not rename the list';
+    setLists(prev => prev.map(l => (l.id === list.id ? { ...l, name: result.data.name } : l)));
+    return null;
+  };
+
+  const handleDeleteList = async (list: WantsListTab): Promise<string | null> => {
+    const result = await wantsClient.deleteWantsList(list.id);
+    if (!result.success) return result.error || 'Could not delete the list';
+    const remaining = lists.filter(l => l.id !== list.id);
+    setLists(remaining);
+    const main = pickActiveList(remaining, null);
+    if (main) await showList(main);
+    return null;
+  };
+
+  // The selected tab shows the live card count; the others what was loaded.
+  const listTabs: WantsListTab[] = lists.map(l => (l.id === activeListId ? { ...l, itemCount: cards.length } : l));
+
   const handleQuantityChange = async (id: string, newQuantity: number) => {
     const originalCards = cards;
     setCards(prev => prev.map(card =>
       card.id === id ? { ...card, quantity: Math.max(1, newQuantity) } : card
     ));
     try {
-      const result = await wantsClient.updateWantsItem(id, { quantity: Math.max(1, newQuantity) });
+      const result = await wantsClient.updateWantsItem(id, { quantity: Math.max(1, newQuantity) }, activeListId ?? undefined);
       if (!result.success) throw new Error(result.error || 'Failed to update quantity');
     } catch (err) {
       console.error('Failed to update quantity:', err);
@@ -164,7 +227,7 @@ export default function NewWantsPage() {
       card.id === id ? { ...card, priority: newPriority } : card
     ));
     try {
-      const result = await wantsClient.updateWantsItem(id, { priority: newPriority as 'high' | 'medium' | 'low' });
+      const result = await wantsClient.updateWantsItem(id, { priority: newPriority as 'high' | 'medium' | 'low' }, activeListId ?? undefined);
       if (!result.success) throw new Error(result.error || 'Failed to update priority');
     } catch (err) {
       console.error('Failed to update priority:', err);
@@ -176,7 +239,7 @@ export default function NewWantsPage() {
     const originalCards = cards;
     setCards(prev => prev.filter(card => card.id !== id));
     try {
-      const result = await wantsClient.removeWantsItem(id);
+      const result = await wantsClient.removeWantsItem(id, true, undefined, activeListId ?? undefined);
       if (!result.success) throw new Error(result.error || 'Failed to remove card');
     } catch (err) {
       console.error('Failed to remove card:', err);
@@ -300,6 +363,7 @@ export default function NewWantsPage() {
     } else {
       const newCardForUI = {
         id: printingId,
+        wantsListId: activeListId ?? undefined,
         cardId: card?.unique_id || card?.cardId,
         name: card?.name || printing?.display_name,
         quantity: quantity,
@@ -314,7 +378,7 @@ export default function NewWantsPage() {
     }
 
     try {
-      const result = await wantsClient.addWantsItem(printingId, quantity);
+      const result = await wantsClient.addWantsItem(printingId, quantity, 'medium', activeListId ?? undefined);
       if (!result.success) console.error('API Error:', result.error);
     } catch (err) {
       console.error('Fetch Error:', err);
@@ -437,6 +501,8 @@ export default function NewWantsPage() {
 
       {/* Header: title + stats + actions */}
       <WantsHeader
+        // One list (just Main): the familiar title. Several: the list's name.
+        title={lists.length > 1 && activeList ? activeList.name : undefined}
         stats={stats}
         onAddCard={() => setIsCardSearchOpen(true)}
         onExport={handleExport}
@@ -444,6 +510,17 @@ export default function NewWantsPage() {
         isExportCopied={isExportCopied}
         isShareCopied={isShareCopied}
       />
+
+      {lists.length > 0 && (
+        <WantsListSwitcher
+          lists={listTabs}
+          activeListId={activeListId}
+          onSelect={handleSelectList}
+          onCreate={handleCreateList}
+          onRename={handleRenameList}
+          onDelete={handleDeleteList}
+        />
+      )}
 
       {/* Main content */}
       <div className="container mx-auto px-4 py-4">
@@ -608,7 +685,22 @@ export default function NewWantsPage() {
 
             {/* Cards grid */}
             <TooltipProvider>
-              {sortedCards.length === 0 ? (
+              {cards.length === 0 ? (
+                // Nothing on the list at all (every new list starts here):
+                // say so and offer the way to fill it — filters can't help.
+                <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-lg border border-gray-300 dark:border-gray-700">
+                  <h3 className="text-lg font-medium mb-2 text-gray-900 dark:text-gray-100">This list is empty</h3>
+                  <p className="text-gray-600 dark:text-gray-300 mb-4">Add the cards you&apos;re looking for.</p>
+                  <Button
+                    data-testid="wants-empty-add-card"
+                    onClick={() => setIsCardSearchOpen(true)}
+                    className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <Plus className="h-4 w-4 mr-1.5" />
+                    Add a card
+                  </Button>
+                </div>
+              ) : sortedCards.length === 0 ? (
                 <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-lg border border-gray-300 dark:border-gray-700">
                   <h3 className="text-lg font-medium mb-2 text-gray-900 dark:text-gray-100">No cards found</h3>
                   <p className="text-gray-500 dark:text-gray-400 mb-4">Try adjusting your search or filters</p>

@@ -17,6 +17,8 @@ interface WantsHeaderStats {
 }
 
 interface WantsHeaderProps {
+  /** The selected list's name; omitted = "My Wants List". */
+  title?: string;
   stats: WantsHeaderStats;
   onAddCard: () => void;
   onExport: () => void;
@@ -26,6 +28,7 @@ interface WantsHeaderProps {
 }
 
 export function WantsHeader({
+  title = "My Wants List",
   stats,
   onAddCard,
   onExport,
@@ -41,8 +44,8 @@ export function WantsHeader({
 
         {/* Row 1: Title + desktop stats + desktop actions / mobile toggle */}
         <div className="flex items-center gap-3">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 shrink-0">
-            My Wants List
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 shrink min-w-0 truncate">
+            {title}
           </h1>
 
           {/* Desktop: inline stats */}

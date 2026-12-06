@@ -24,7 +24,90 @@ import type {
   ImportResultDTO,
   AcquireCardInputDTO,
   AcquireWantsResultDTO,
+  WantsListDTO,
+  CreateWantsListDTO,
+  UpdateWantsListDTO,
+  MoveWantsItemsResultDTO,
 } from '@/lib/services/contracts/IWantsService';
+
+// ====================================
+// Wants Lists
+// ====================================
+// Every item function below takes an optional `wantsListId`. Omitted: adding
+// goes to the Main list; the others act on the card's only copy (Main's when
+// it is on several lists).
+
+/** The signed-in user's wants lists, Main first, with card counts. */
+export async function getWantsLists(
+  options?: { includeArchived?: boolean }
+): Promise<ApiResponse<WantsListDTO[]>> {
+  try {
+    const query = options?.includeArchived ? '?includeArchived=true' : '';
+    const response = await fetch(`/api/wants/lists${query}`);
+    return await handleResponse<WantsListDTO[]>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/** Create a wants list (public and fully open unless `visibility` says otherwise). */
+export async function createWantsList(data: CreateWantsListDTO): Promise<ApiResponse<WantsListDTO>> {
+  try {
+    const response = await fetch('/api/wants/lists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return await handleResponse<WantsListDTO>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/** Rename / describe / pin / archive a list, or change its visibility. */
+export async function updateWantsList(
+  listId: string,
+  updates: UpdateWantsListDTO
+): Promise<ApiResponse<WantsListDTO>> {
+  try {
+    const response = await fetch(`/api/wants/lists/${listId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    return await handleResponse<WantsListDTO>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/** Delete a list and its cards. The Main list cannot be deleted. */
+export async function deleteWantsList(listId: string): Promise<ApiResponse<{ deleted: boolean }>> {
+  try {
+    const response = await fetch(`/api/wants/lists/${listId}`, { method: 'DELETE' });
+    return await handleResponse<{ deleted: boolean }>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/** Move cards from one list to another (merged into a card already there). */
+export async function moveWantsItems(
+  fromListId: string,
+  toListId: string,
+  printingIds: string[]
+): Promise<ApiResponse<MoveWantsItemsResultDTO>> {
+  try {
+    const response = await fetch(`/api/wants/lists/${fromListId}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toListId, printingIds }),
+    });
+    return await handleResponse<MoveWantsItemsResultDTO>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
 
 // ====================================
 // User's Wants Operations
@@ -50,10 +133,13 @@ export async function getUserWants(
   options?: { page?: number; limit?: number }
 ): Promise<ApiResponse<WantsListResultDTO>> {
   try {
+    // The route reads the list as ?listId; who is looking is decided server-side.
+    const { wantsListId, viewerId: _viewerId, purpose: _purpose, ...rest } = filters ?? {};
     const params = buildQueryParams({
       page: options?.page || 1,
       limit: options?.limit || 50,
-      ...filters,
+      ...rest,
+      ...(wantsListId ? { listId: wantsListId } : {}),
     });
 
     const response = await fetch(`/api/wants?${params.toString()}`);
@@ -123,13 +209,14 @@ export async function getWantsForUser(
 export async function addWantsItem(
   printingId: string,
   quantity: number = 1,
-  priority: 'high' | 'medium' | 'low' = 'medium'
+  priority: 'high' | 'medium' | 'low' = 'medium',
+  wantsListId?: string
 ): Promise<ApiResponse<AddWantsResultDTO>> {
   try {
     const response = await fetch('/api/wants/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ printingId, quantity, priority }),
+      body: JSON.stringify({ printingId, quantity, priority, ...(wantsListId ? { wantsListId } : {}) }),
     });
     return await handleResponse<AddWantsResultDTO>(response);
   } catch (error) {
@@ -155,13 +242,14 @@ export async function addWantsItem(
  */
 export async function updateWantsItem(
   printingId: string,
-  updates: UpdateWantsItemDTO
+  updates: UpdateWantsItemDTO,
+  wantsListId?: string
 ): Promise<ApiResponse<WantsItemDTO>> {
   try {
     const response = await fetch(`/api/wants/${printingId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
+      body: JSON.stringify({ ...updates, ...(wantsListId ? { wantsListId } : {}) }),
     });
     return await handleResponse<WantsItemDTO>(response);
   } catch (error) {
@@ -192,13 +280,14 @@ export async function updateWantsItem(
 export async function removeWantsItem(
   printingId: string,
   removeAll: boolean = true,
-  quantity?: number
+  quantity?: number,
+  wantsListId?: string
 ): Promise<ApiResponse<RemoveWantsResultDTO>> {
   try {
     const response = await fetch('/api/wants/remove', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ printingId, removeAll, quantity }),
+      body: JSON.stringify({ printingId, removeAll, quantity, ...(wantsListId ? { wantsListId } : {}) }),
     });
     return await handleResponse<RemoveWantsResultDTO>(response);
   } catch (error) {

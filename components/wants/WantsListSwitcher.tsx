@@ -1,0 +1,273 @@
+// components/wants/WantsListSwitcher.tsx
+"use client";
+
+import React, { useState } from "react";
+import { Check, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+export interface WantsListTab {
+  id: string;
+  name: string;
+  slug: string;
+  isDefault: boolean;
+  /** Distinct cards on the list. */
+  itemCount: number;
+}
+
+interface WantsListSwitcherProps {
+  lists: WantsListTab[];
+  activeListId: string | null;
+  onSelect: (list: WantsListTab) => void;
+  /** Resolve with an error message to keep the dialog open, or null on success. */
+  onCreate: (name: string) => Promise<string | null>;
+  onRename: (list: WantsListTab, name: string) => Promise<string | null>;
+  onDelete: (list: WantsListTab) => Promise<string | null>;
+}
+
+const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
+
+/**
+ * The owner's wants lists as a row of tabs: pick one, create one, and rename
+ * or delete the selected one. The selected tab is marked with a check and a
+ * top border as well as colour.
+ */
+export function WantsListSwitcher({
+  lists,
+  activeListId,
+  onSelect,
+  onCreate,
+  onRename,
+  onDelete,
+}: WantsListSwitcherProps) {
+  const active = lists.find((l) => l.id === activeListId) ?? null;
+
+  // "create" | "rename" share one name dialog
+  const [nameDialog, setNameDialog] = useState<null | "create" | "rename">(null);
+  const [name, setName] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const openCreate = () => {
+    setName("");
+    setError(null);
+    setNameDialog("create");
+  };
+  const openRename = () => {
+    setName(active?.name ?? "");
+    setError(null);
+    setNameDialog("rename");
+  };
+
+  const submitName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    const failure =
+      nameDialog === "rename" && active ? await onRename(active, trimmed) : await onCreate(trimmed);
+    setBusy(false);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    setNameDialog(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!active || busy) return;
+    setBusy(true);
+    const failure = await onDelete(active);
+    setBusy(false);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    setDeleteOpen(false);
+  };
+
+  return (
+    <div
+      data-testid="wants-list-switcher"
+      className="bg-white dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700"
+    >
+      <div className="container mx-auto px-4 flex items-center gap-2">
+        <div
+          role="tablist"
+          aria-label="Your wants lists"
+          className="flex items-stretch gap-1 overflow-x-auto min-w-0"
+        >
+          {lists.map((list) => {
+            const selected = list.id === activeListId;
+            return (
+              <button
+                key={list.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                data-testid="wants-list-tab"
+                data-slug={list.slug}
+                onClick={() => onSelect(list)}
+                className={`flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-base border-t-[3px] transition-colors ${FOCUS} ${
+                  selected
+                    ? "border-blue-600 dark:border-blue-400 text-gray-900 dark:text-gray-100 font-semibold"
+                    : "border-transparent text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
+                }`}
+              >
+                {selected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                <span>{list.name}</span>
+                <span className="text-sm text-gray-600 dark:text-gray-300 tabular-nums">{list.itemCount}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0 ml-auto py-1">
+          {active && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="wants-list-menu"
+                  aria-label={`Options for ${active.name}`}
+                  className={`h-9 w-9 p-0 text-gray-700 dark:text-gray-300 ${FOCUS}`}
+                >
+                  <MoreHorizontal className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={openRename} className="text-base">
+                  <Pencil className="mr-2 h-4 w-4" />
+                  Rename
+                </DropdownMenuItem>
+                {!active.isDefault && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setError(null);
+                      setDeleteOpen(true);
+                    }}
+                    className="text-base text-red-700 dark:text-red-400"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete list
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="wants-new-list"
+            aria-label="New list"
+            onClick={openCreate}
+            className={`h-9 text-base border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 ${FOCUS}`}
+          >
+            <Plus className="h-4 w-4 sm:mr-1" />
+            {/* Label hidden on phones so the tabs get the room; the button keeps its name */}
+            <span className="hidden sm:inline">New list</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Create / rename */}
+      <Dialog open={nameDialog !== null} onOpenChange={(open) => !open && setNameDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={submitName}>
+            <DialogHeader>
+              <DialogTitle>{nameDialog === "rename" ? "Rename list" : "New wants list"}</DialogTitle>
+              <DialogDescription>
+                {nameDialog === "rename"
+                  ? "Links you have shared for this list keep working."
+                  : "Keep a separate list for a deck, a cube, or cards you plan to buy."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="py-4 space-y-2">
+              <Label htmlFor="wants-list-name">List name</Label>
+              <Input
+                id="wants-list-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={60}
+                autoFocus
+                className="text-base"
+              />
+              {error && (
+                <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                  {error}
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNameDialog(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!name.trim() || busy}>
+                {nameDialog === "rename" ? "Save" : "Create list"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete */}
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{active?.name}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {active && active.itemCount > 0
+                ? `This removes the list and the ${active.itemCount} card${active.itemCount === 1 ? "" : "s"} on it. Cards on your other lists are not affected.`
+                : "This removes the list. Cards on your other lists are not affected."}
+              {error && (
+                <span role="alert" className="block mt-2 text-red-700 dark:text-red-400">
+                  {error}
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // keep the dialog open until the delete finishes
+                e.preventDefault();
+                void confirmDelete();
+              }}
+              className="bg-red-700 hover:bg-red-800 text-white"
+            >
+              Delete list
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

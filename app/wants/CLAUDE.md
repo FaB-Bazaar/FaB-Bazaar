@@ -23,7 +23,9 @@ page.tsx ──► wantsClient.* ──► /api/wants/* ──► wantsService (
 
 ## Wants lists (migration 0142)
 
-Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. The database, service and API are list-aware; the PAGES are not yet (they still show one combined list and have no way to create a second).
+Wants live in named lists: `users → wants_lists → wants_items`, the way inventory lives in binders. The database, service, API and the OWNER page are list-aware; the shared page still shows one combined list.
+
+- **Owner page works on one list at a time.** `/wants` shows Main; `/wants?list=<slug>` shows another list (an unknown slug falls back to Main) — `pickActiveList` / `wantsPageHref` in `lib/wants/active-list.ts`. The address is read from `window.location` and updated with `history.replaceState`, not `useSearchParams` (no Suspense boundary needed). `components/wants/WantsListSwitcher` is the row of tabs (selected = check + top border): pick, "New list", and rename / delete for the selected list (no delete on Main). Every item call passes the active list id; cards from `GET /api/wants` carry `wantsListId`, which `WantsCard` (printing swap) and the acquire sheet pass through. With a single list the title stays "My Wants List"; with several it is the list's name. If the lists fail to load, the page falls back to the combined view.
 
 - **Main list.** Every user has exactly one default list ("Main"; partial unique index). A wants item written WITHOUT a list lands there — the service resolves it, and a database trigger does the same for any direct insert. Main cannot be deleted or archived.
 - **One printing per LIST**, not per user (`unique_wants_list_printing`). An item's list must belong to the item's user (composite foreign key); deleting a list deletes its items.
@@ -37,7 +39,7 @@ Wants live in named lists: `users → wants_lists → wants_items`, the way inve
 - **List visibility: a private list counts only for its owner.** Rules live in `lib/wants/list-visibility.ts` (`canAccessWantsList(list, purpose, viewerId)`; purposes `view`, `whoWants`, `matching`, `discord`; presets; request validation) with a SQL twin in `lib/services/postgres/wants/wants-list-visibility-sql.ts`. Unlike binders, EVERY use by someone else needs a viewable level (public/unlisted) AND that use's flag. There is no `is_public` twin and no cross-field fixing: a private list is closed whatever its switches say.
 - **Say who is looking.** Reads take the viewer: `getUserWants(userId, { viewerId, purpose })`, `getTotalWantsQuantity(userId, viewerId)`, `countUserWants(userId, viewerId)`, `getAllWantsForUser(userId, viewerId)`, and `wantsRollup({ openTo })`. The default is the STRICT one — no viewer means "someone else": only lists open to the purpose count. A caller reading the signed-in user's own wants must pass their id as `viewerId`, or their private lists are hidden from them. `/api/wants/user/[userId]` reads the session for this (the owner sees all their lists on the shared page); the Discord bot calls it with `?purpose=discord`.
 - **Setting visibility**: `POST /api/wants/lists` and `PATCH /api/wants/lists/[listId]` accept `visibility: { level, allowInMatching, allowWhoWants, allowDiscordCommands }` and `hideValue`. Main can be made private.
-- **Not done yet**: `hideValue` is stored and settable but nothing strips values for other viewers yet (do it where list totals are shown, like binders). `lib/client/wants-client.ts` has no list functions yet. The pages cannot create or switch lists.
+- **Not done yet**: `hideValue` is stored and settable but nothing strips values for other viewers yet (do it where list totals are shown, like binders). No UI sets a list's visibility yet. The shared page and Share button have no per-list link. The navbar has no wants-lists entry.
 
 ## Card model (UI shape)
 
@@ -127,7 +129,7 @@ Same on both pages:
 - **Mobile filter markup is duplicated** in both pages and not factored into `WantsFilterSidebar`. When you add a filter axis (e.g. set edition), you must edit three places: the sidebar, owner mobile, shared mobile.
 - **Optimistic updates without rollback** for `handleQuantityChange` / `handlePriorityChange` (owner) — UI shows the new value before the API confirms, but on failure only an error is logged. `handleRemove` does roll back. Decide consciously per action.
 - **`wantsListId` on share** — `handleShare` uses `wantsListData.userId || wantsListData._id`. Prefer `userId` since the route is `/wants/[userId]`; the `_id` fallback dates from MongoDB and should not match the public route shape.
-- **No empty-state on owner page when `cards.length === 0`** before any filter — the user just sees "Showing 0 of 0" and the "No cards found" panel that suggests clearing filters (which won't help). Consider a distinct first-run empty state.
+- **Empty list vs no matches** — a list with no cards shows "This list is empty" with an "Add a card" button; "No cards found / Clear filters" is only for filters that match nothing.
 
 ## Adding a new field to wants items
 

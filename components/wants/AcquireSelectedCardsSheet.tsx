@@ -99,6 +99,8 @@ const AcquireControls = ({
       const cards = selectedCards.map(card => ({
         printingId: String(card.id),
         quantity: card.quantity || 1,
+        // Take the card off the list it was selected on
+        ...(card.wantsListId ? { wantsListId: String(card.wantsListId) } : {}),
       }));
       const result = await acquireWantsItems(targetBinderId, cards);
       if (!result.success) throw new Error(result.error || "Failed to mark cards as acquired");
