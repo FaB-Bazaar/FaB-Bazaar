@@ -78,13 +78,16 @@ jobs:
           git fetch origin main
           OLD_HEAD=$(git rev-parse HEAD)
           git reset --hard origin/main
-          bash scripts/run-migrations.sh
 
           # Authenticate to GHCR so we can pull the image. GITHUB_TOKEN is
           # ephemeral and auto-rotates per workflow run. Works for both
           # public and private packages.
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          # Pull BEFORE migrating: the old container keeps serving against the
+          # old schema while the image downloads, so the only time old code
+          # meets the new schema is the container swap right after.
           docker compose pull nextjs
+          bash scripts/run-migrations.sh
           docker compose up -d --no-deps nextjs
 
           PIPELINE_CHANGED=$(git diff "$OLD_HEAD" HEAD --name-only -- pipeline/ | wc -l)
