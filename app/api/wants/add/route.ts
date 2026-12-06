@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
         quantity,
         priority,
         foiling: result.success ? result.data.item?.foiling : undefined,
-        value: result.success ? result.data.item?.tcg_market : undefined,
+        value: result.success ? (result.data.item?.tcg_low ?? result.data.item?.tcg_market) : undefined, // tcg_low is THE price
         error: result.success ? undefined : result.error,
       });
     }
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
           quantity: item.quantity || 1,
           priority: item.priority || "medium",
           foiling: result.success ? result.data.item?.foiling : undefined,
-          value: result.success ? result.data.item?.tcg_market : undefined,
+          value: result.success ? (result.data.item?.tcg_low ?? result.data.item?.tcg_market) : undefined, // tcg_low is THE price
           error: result.success ? undefined : result.error,
         });
       }

@@ -94,7 +94,8 @@ export async function GET(request: NextRequest) {
         quantity: item.quantity,
         priority: item.priority,
         notes: item.notes || "",
-        value: item.tcg_market || "",
+        // tcg_low is THE price; tcg_market only when there is no low
+        value: item.tcg_low ?? item.tcg_market ?? "",
         _id: item._id,
         // Use denormalized data for printing details
         printingDetails: {
@@ -209,7 +210,7 @@ export async function POST(request: NextRequest) {
       quantity: item.quantity,
       priority: item.priority,
       notes: item.notes,
-      value: item.tcg_market,
+      value: item.tcg_low ?? item.tcg_market,
       _id: item._id,
       printingDetails: {
         printing_id: item.printingId,

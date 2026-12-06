@@ -14,10 +14,12 @@ vi.mock('@/lib/discord/discord-webhooks', () => ({ DiscordWebhooks: { sendWantsU
 import { POST } from './route';
 import { wantsService } from '@/lib/services';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
+import { DiscordWebhooks } from '@/lib/discord/discord-webhooks';
 
 const mockAdd = vi.mocked(wantsService.addWantsItem);
 const mockStats = vi.mocked(wantsService.getWantsStats);
 const mockAuth = vi.mocked(authenticateRequest);
+const mockSendWantsUpdate = vi.mocked(DiscordWebhooks.sendWantsUpdate);
 
 const request = (body: unknown) =>
   new Request('http://localhost/api/wants/add', {
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuth.mockResolvedValue({ success: true, userId: 'u1', username: 'tester' } as any);
   mockStats.mockResolvedValue({ success: false, error: 'skip' } as any);
+  mockSendWantsUpdate.mockResolvedValue(undefined as any);
 });
 
 describe('POST /api/wants/add', () => {
@@ -65,5 +68,31 @@ describe('POST /api/wants/add', () => {
 
     expect(res.status).toBe(200);
     expect(json.success).toBe(true);
+  });
+
+  // tcg_low is THE price (project rule): the per-card value that feeds the
+  // Discord "wants updated" post must not be the market price.
+  it('reports each card\'s value as tcg_low, not tcg_market', async () => {
+    mockAdd.mockResolvedValue({
+      success: true,
+      data: { action: 'created', item: { display_name: 'Pummel', foiling: 's', tcg_low: 3, tcg_market: 10 } },
+    } as any);
+
+    await POST(request({ printingId: 'pr1', quantity: 1 }));
+    expect(mockSendWantsUpdate.mock.calls[0][0].cardsAdded[0].value).toBe(3);
+
+    mockSendWantsUpdate.mockClear();
+    await POST(request({ printings: [{ printingId: 'pr1', quantity: 1 }] }));
+    expect(mockSendWantsUpdate.mock.calls[0][0].cardsAdded[0].value).toBe(3);
+  });
+
+  it('falls back to tcg_market only when a card has no low price', async () => {
+    mockAdd.mockResolvedValue({
+      success: true,
+      data: { action: 'created', item: { display_name: 'Pummel', foiling: 's', tcg_low: null, tcg_market: 10 } },
+    } as any);
+
+    await POST(request({ printingId: 'pr1', quantity: 1 }));
+    expect(mockSendWantsUpdate.mock.calls[0][0].cardsAdded[0].value).toBe(10);
   });
 });

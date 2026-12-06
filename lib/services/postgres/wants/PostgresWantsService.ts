@@ -626,7 +626,8 @@ export class PostgresWantsService implements IWantsService {
           totalCardQuantity: sql<number>`sum(${wantsItems.quantity})::int`,
           highPriorityUniqueCount: sql<number>`count(DISTINCT ${wantsItems.printingId}) FILTER (WHERE ${wantsItems.priority} = 'high')::int`,
           highPriorityQuantity: sql<number>`sum(${wantsItems.quantity}) FILTER (WHERE ${wantsItems.priority} = 'high')::int`,
-          totalEstimatedValue: sql<number>`sum(${printings.tcgMarket} * ${wantsItems.quantity})::real`,
+          // tcg_low is THE price; tcg_market only when a printing has no low
+          totalEstimatedValue: sql<number>`sum(COALESCE(${printings.tcgLow}, ${printings.tcgMarket}) * ${wantsItems.quantity})::real`,
         })
         .from(wantsItems)
         .innerJoin(printings, eq(wantsItems.printingId, printings.printingId))
