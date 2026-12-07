@@ -1,6 +1,28 @@
 // app/api/mcp/tool/updateWants.ts - MCP tool for updating wants list
 import { mcpFetch, getMcpApiBaseUrl } from '@/lib/mcp-fetch';
 import { resolveWantsListParam, WANTS_LIST_PARAMS } from './wantsLists';
+import { defaultPercentOffer, normalizeOffer, type WantOffer } from '@/lib/wants/offer-price';
+
+const PRICE_PARAMS = {
+  price: { type: 'number', description: 'Buy lists only: a fixed price in dollars the user will pay.' },
+  percentOfTcgLow: {
+    type: 'number',
+    description: 'Buy lists only: the price as a percent of TCG Low (e.g. 85). Follows the market.',
+  },
+} as const;
+
+/** The offer named by `price` / `percentOfTcgLow`; undefined when neither is given. */
+function readOffer(source: any): { ok: true; offer?: WantOffer } | { ok: false; error: string } {
+  const hasPrice = source?.price !== undefined && source?.price !== null;
+  const hasPercent = source?.percentOfTcgLow !== undefined && source?.percentOfTcgLow !== null;
+  if (!hasPrice && !hasPercent) return { ok: true };
+  if (hasPrice && hasPercent) return { ok: false, error: 'Give either price or percentOfTcgLow, not both.' };
+  const parsed = normalizeOffer(hasPrice ? { mode: 'fixed', value: source.price } : { mode: 'percent', value: source.percentOfTcgLow });
+  if (!parsed.ok) return parsed;
+  return { ok: true, offer: parsed.offer ?? undefined };
+}
+
+const offerText = (offer: WantOffer) => (offer.mode === 'fixed' ? `$${offer.value.toFixed(2)}` : `${offer.value}% of TCG Low`);
 
 export const updateWantsTool = {
     name: 'add_to_wants',
@@ -48,7 +70,15 @@ export const updateWantsTool = {
 
   🗂️ **Several wants lists?** Pass listName (or listId) to add to a specific list — see list_wants_lists.
      Without it, cards go to the user's default "Main" list.
-     { "mode": "confirm", "listName": "Kano Deck", "printings": [ … ] }`,
+     { "mode": "confirm", "listName": "Kano Deck", "printings": [ … ] }
+
+  💵 **Buy lists** (kind "buylist" in list_wants_lists): each card carries the price the user will pay.
+     - Nothing given → new cards are priced at 85% of TCG Low (a card already on the list keeps its price).
+     - percentOfTcgLow or price → that price instead, for the whole call or on one printing
+       (a printing's own value wins). Never both on the same card.
+     - Not allowed on a wants list.
+     { "mode": "confirm", "listName": "Buying", "percentOfTcgLow": 80,
+       "printings": [ { "printingId": "…" }, { "printingId": "…", "price": 12.5 } ] }`,
     
     parameters: {
       type: 'object',
@@ -86,13 +116,15 @@ export const updateWantsTool = {
                 type: 'string',
                 default: '',
                 description: 'Additional notes about why you want this card'
-              }
+              },
+              ...PRICE_PARAMS,
             },
             required: ['printingId']
           }
         },
 
         ...WANTS_LIST_PARAMS,
+        ...PRICE_PARAMS,
       },
       required: ['printings']
     },
@@ -148,7 +180,29 @@ export const updateWantsTool = {
           return { success: false, error: listChoice.error };
         }
         const targetList = listChoice.list;
-        const destination = targetList ? `the "${targetList.name}" wants list` : 'wants list';
+        const isBuyList = targetList?.kind === 'buylist';
+        const destination = targetList ? `the "${targetList.name}" ${isBuyList ? 'buy list' : 'wants list'}` : 'wants list';
+
+        // Prices (buy lists only): the call's, each printing's own, else 85% of TCG Low for new cards
+        const callOffer = readOffer(params);
+        if (!callOffer.ok) return { success: false, error: callOffer.error };
+        const itemOffers: Array<WantOffer | undefined> = [];
+        for (const p of printings) {
+          const own = readOffer(p);
+          if (!own.ok) return { success: false, error: `${p.printingId}: ${own.error}` };
+          itemOffers.push(own.offer);
+        }
+        if (!isBuyList && (callOffer.offer || itemOffers.some(Boolean))) {
+          return {
+            success: false,
+            error: 'A price can only be set on a buy list. Name a buy list with listName / listId (see list_wants_lists), or create one with create_wants_list kind "buylist".',
+          };
+        }
+        const defaultOffer = isBuyList && !callOffer.offer ? defaultPercentOffer() : undefined;
+        const payingOf = (i: number) => {
+          const offer = itemOffers[i] ?? callOffer.offer ?? defaultOffer;
+          return offer ? { paying: offerText(offer) } : {};
+        };
         
         // Calculate summary info
         const totalCards = printings.reduce((sum, p) => sum + (p.quantity || 1), 0);
@@ -170,11 +224,12 @@ export const updateWantsTool = {
             mode: 'preview',
             operation: 'batch_wants',
             message: `Preview: ${previewMessage}`,
-            printings: printings.map(p => ({
+            printings: printings.map((p, i) => ({
               printingId: p.printingId,
               quantity: p.quantity || 1,
               priority: p.priority || 'medium',
-              notes: p.notes || ''
+              notes: p.notes || '',
+              ...payingOf(i),
             })),
             summary: {
               total_printings: printings.length,
@@ -191,13 +246,17 @@ export const updateWantsTool = {
         
         // Prepare request body (using the batch format from your wants API)
         const requestBody = {
-          printings: printings.map(p => ({
+          printings: printings.map((p, i) => ({
             printingId: p.printingId,
             quantity: p.quantity || 1,
             priority: p.priority || 'medium',
-            notes: p.notes || ''
+            notes: p.notes || '',
+            ...(itemOffers[i] ? { offer: itemOffers[i] } : {}),
           })),
           ...(targetList ? { wantsListId: targetList.id } : {}),
+          ...(callOffer.offer ? { offer: callOffer.offer } : {}),
+          // the default never replaces the price of a card already on the list
+          ...(defaultOffer ? { offerIfNew: defaultOffer } : {}),
         };
         
         console.log(`[UpdateWants] Request body:`, JSON.stringify(requestBody, null, 2));

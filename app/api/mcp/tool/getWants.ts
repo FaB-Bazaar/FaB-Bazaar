@@ -273,9 +273,20 @@ function wRarity(v: any): string {
 }
 function wPipe(s: string): string { return s.replace(/\|/g, '\\|'); }
 
+/** A buy-list card's price as text: "$8.50 (85% of TCG Low)", "$3.00", or "—". */
+function wPaying(c: any): string {
+  const offer = c.offer;
+  if (!offer) return '—';
+  if (offer.mode === 'fixed') return `$${Number(offer.value).toFixed(2)}`;
+  const percent = `${offer.value}% of TCG Low`;
+  return c.offer_price == null ? percent : `$${Number(c.offer_price).toFixed(2)} (${percent})`;
+}
+
 function buildWantsTable(cards: any[]): string {
-  const header = '| Qty | Foil | Name | Set | Rarity | Price | Priority |\n' +
-                 '|----:|:----:|------|:---:|:------:|------:|:--------:|';
+  // Buy lists: a Paying column, only when some card carries a price
+  const showPaying = cards.some((c) => c.offer);
+  const header = `| Qty | Foil | Name | Set | Rarity | Price |${showPaying ? ' Paying |' : ''} Priority |\n` +
+                 `|----:|:----:|------|:---:|:------:|------:|${showPaying ? '------:|' : ''}:--------:|`;
   const rows = cards.map((c) => {
     const qty = c.quantity ?? '';
     const foil = wFoil(c.foiling);
@@ -285,7 +296,7 @@ function buildWantsTable(cards: any[]): string {
     const priceRaw = c.tcg_market ?? c.tcg_low;
     const price = priceRaw == null ? '—' : `$${Number(priceRaw).toFixed(2)}`;
     const priority = c.priority ? String(c.priority).toUpperCase() : '';
-    return `| ${qty} | ${foil} | ${name} | ${set} | ${rarity} | ${price} | ${priority} |`;
+    return `| ${qty} | ${foil} | ${name} | ${set} | ${rarity} | ${price} |${showPaying ? ` ${wPaying(c)} |` : ''} ${priority} |`;
   });
   return [header, ...rows].join('\n');
 }

@@ -83,4 +83,29 @@ describe('shapeWantsForMcp', () => {
     expect(out.content[0].text).toContain('Unauthorized');
     expect(out.structuredContent).toBeUndefined();
   });
+
+  it('adds a Paying column when cards carry a buy-list price', () => {
+    const out = shapeWantsForMcp({
+      success: true,
+      wantsList: { name: 'Buying' },
+      cards: [
+        { printing_id: 'a', display_name: 'Card A', quantity: 1, tcg_low: 10, offer: { mode: 'percent', value: 85 }, offer_price: 8.5 },
+        { printing_id: 'b', display_name: 'Card B', quantity: 1, tcg_low: 4, offer: { mode: 'fixed', value: 3 }, offer_price: 3 },
+        { printing_id: 'c', display_name: 'Card C', quantity: 1, tcg_low: 2, offer: null, offer_price: null },
+      ],
+    });
+    const text = out.content.map((c: any) => c.text).join('\n');
+    expect(text).toContain('| Paying |');
+    expect(text).toContain('$8.50 (85% of TCG Low)');
+    expect(text).toContain('$3.00');
+  });
+
+  it('has no Paying column for a plain wants list', () => {
+    const out = shapeWantsForMcp({
+      success: true,
+      wantsList: { name: 'Main' },
+      cards: [{ printing_id: 'a', display_name: 'Card A', quantity: 1, tcg_low: 10 }],
+    });
+    expect(out.content.map((c: any) => c.text).join('\n')).not.toContain('Paying');
+  });
 });

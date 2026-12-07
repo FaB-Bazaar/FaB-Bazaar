@@ -163,6 +163,13 @@ export class PostgresWantsService implements IWantsService {
         if (!offer.ok) return { success: false, error: offer.error };
         offerColumns = offer.columns;
       }
+      // A default price: only for a card new to a buy list
+      let newCardOfferColumns = offerColumns;
+      if (!newCardOfferColumns && data.offerIfNew && list.kind === 'buylist') {
+        const offer = this.offerColumns(data.offerIfNew, list.kind);
+        if (!offer.ok) return { success: false, error: offer.error };
+        newCardOfferColumns = offer.columns;
+      }
 
       const existingId = await this.resolveWantRowId(userId, data.printingId, list.id);
 
@@ -202,7 +209,7 @@ export class PostgresWantsService implements IWantsService {
           quantity: data.quantity || 1,
           priority: data.priority || 'medium',
           notes: data.notes || '',
-          ...(offerColumns ?? {}),
+          ...(newCardOfferColumns ?? {}),
           addedAt: new Date(),
           updatedAt: new Date(),
         })

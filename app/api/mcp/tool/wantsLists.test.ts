@@ -106,6 +106,81 @@ describe('create_wants_list', () => {
   });
 });
 
+describe('add_to_wants on a buy list', () => {
+  const BUY = { id: 'id-buy', name: 'Buying', slug: 'buying', isDefault: false, kind: 'buylist', itemCount: 0, totalQuantity: 0, visibility: { level: 'public' } };
+  const withBuyList = () => jsonResponse({ success: true, data: [...LISTS, BUY] });
+  const added = () => jsonResponse({ success: true, results: [], summary: {} });
+  const printings = [{ printingId: 'p1' }, { printingId: 'p2' }];
+
+  it('prices new cards at 85% of TCG Low when no price is given', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList()).mockResolvedValueOnce(added());
+
+    await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Buying' }, USER);
+
+    const body = bodyOf(mockFetch.mock.calls[1]);
+    expect(body.wantsListId).toBe('id-buy');
+    // only for cards new to the list: a card already there keeps its price
+    expect(body.offerIfNew).toEqual({ mode: 'percent', value: 85 });
+    expect(body).not.toHaveProperty('offer');
+    expect(body.printings.every((p: any) => !('offer' in p))).toBe(true);
+  });
+
+  it('uses the price or percent given for the whole call', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList()).mockResolvedValueOnce(added());
+    await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Buying', percentOfTcgLow: 70 }, USER);
+    expect(bodyOf(mockFetch.mock.calls[1]).offer).toEqual({ mode: 'percent', value: 70 });
+    expect(bodyOf(mockFetch.mock.calls[1])).not.toHaveProperty('offerIfNew');
+  });
+
+  it('a card can carry its own fixed price; the others keep the default', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList()).mockResolvedValueOnce(added());
+    await updateWantsTool.handler(
+      { mode: 'confirm', listName: 'Buying', printings: [{ printingId: 'p1', price: 12.5 }, { printingId: 'p2' }] },
+      USER
+    );
+    const body = bodyOf(mockFetch.mock.calls[1]);
+    expect(body.printings[0].offer).toEqual({ mode: 'fixed', value: 12.5 });
+    expect(body.printings[1]).not.toHaveProperty('offer');
+    expect(body.offerIfNew).toEqual({ mode: 'percent', value: 85 });
+  });
+
+  it('shows the price in the preview', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList());
+    const result: any = await updateWantsTool.handler(
+      { mode: 'preview', listName: 'Buying', printings: [{ printingId: 'p1', price: 12.5 }, { printingId: 'p2' }] },
+      USER
+    );
+    expect(result.printings[0].paying).toBe('$12.50');
+    expect(result.printings[1].paying).toBe('85% of TCG Low');
+  });
+
+  it('refuses a price and a percent together, and nonsense numbers, adding nothing', async () => {
+    for (const bad of [{ price: 5, percentOfTcgLow: 80 }, { price: -1 }, { percentOfTcgLow: 0 }]) {
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValueOnce(withBuyList());
+      const result: any = await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Buying', ...bad }, USER);
+      expect(result.success).toBe(false);
+      expect(mockFetch).toHaveBeenCalledTimes(1); // only the list lookup
+    }
+  });
+
+  it('refuses a price on a wants list, adding nothing', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList());
+    const result: any = await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Kano Deck', price: 5 }, USER);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/buy list/i);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends no price at all to a wants list', async () => {
+    mockFetch.mockResolvedValueOnce(withBuyList()).mockResolvedValueOnce(added());
+    await updateWantsTool.handler({ mode: 'confirm', printings, listName: 'Kano Deck' }, USER);
+    const body = bodyOf(mockFetch.mock.calls[1]);
+    expect(body).not.toHaveProperty('offer');
+    expect(body).not.toHaveProperty('offerIfNew');
+  });
+});
+
 describe('add_to_wants', () => {
   const printings = [{ printingId: 'p1', quantity: 2 }];
 

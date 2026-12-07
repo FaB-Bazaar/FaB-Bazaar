@@ -148,8 +148,14 @@ export interface MoveWantsItemsResultDTO {
 
 export interface CreateWantsItemDTO {
   printingId: string;
-  /** Buy lists only: what the owner will pay. */
+  /** Buy lists only: what the owner will pay. Replaces the price of a card already on the list. */
   offer?: WantOffer | null;
+  /**
+   * A price for the card only if it is NEW to the list (a default, e.g. 85%
+   * of TCG low): a card already there keeps its price, and on a wants list it
+   * is ignored. `offer` wins when both are given.
+   */
+  offerIfNew?: WantOffer | null;
   /** The list to add to. Omitted = the user's Main list. */
   wantsListId?: string;
   quantity?: number;

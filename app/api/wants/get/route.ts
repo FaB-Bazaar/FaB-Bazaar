@@ -157,6 +157,9 @@ export async function GET(req: NextRequest) {
           display_name: item.display_name || item.name,
           quantity: item.quantity,
           priority: item.priority,
+          // Buy lists: what the owner will pay, and today's dollar amount
+          offer: item.offer ?? null,
+          offer_price: item.offerPrice ?? null,
 
           // Detailed printing information from denormalized data
           set: item.set || "",

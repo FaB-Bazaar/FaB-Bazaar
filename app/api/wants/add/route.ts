@@ -9,6 +9,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { wantsService } from "@/lib/services";
 import { authenticateRequest } from "@/lib/auth/multi-auth";
 import { DiscordWebhooks } from "@/lib/discord/discord-webhooks";
+import { canAccessWantsList } from "@/lib/wants/list-visibility";
+
+/**
+ * The adds that may be announced in Discord: only cards that went to a list
+ * open to other people there (`canAccessWantsList(list, 'discord')`) — never a
+ * private list, one with Discord switched off, or a buy list. A card whose
+ * list cannot be worked out is not announced.
+ */
+async function announceable<T extends { wantsListId?: string }>(results: T[], userId: string): Promise<T[]> {
+  const open = new Map<string, boolean>();
+  for (const id of new Set(results.map((r) => r.wantsListId).filter((id): id is string => !!id))) {
+    const list = await wantsService.getWantsList(id, userId);
+    open.set(id, list.success && !!list.data && canAccessWantsList(list.data, "discord", null));
+  }
+  return results.filter((r) => !!r.wantsListId && open.get(r.wantsListId) === true);
+}
 
 /**
  * Calculate Discord notification data from wants update results
@@ -101,7 +117,9 @@ export async function POST(req: NextRequest) {
       printings, // Array of { printingId, quantity, priority?, notes?, wantsListId? }
       wantsListId, // The list to add to; omitted = the user's Main list
       offer, // Buy lists: the price to put on the card(s) — { mode: 'fixed' | 'percent', value }
+      offerIfNew, // Buy lists: a default price, only for cards new to the list
     } = body;
+    const offerIfNewOf = (value: unknown) => (value && typeof value === "object" ? { offerIfNew: value as any } : {});
     // Only passed when the request has one, so an add never clears a price
     const offerOf = (value: unknown) => (value && typeof value === "object" ? { offer: value as any } : {});
     const listOf = (value: unknown): { wantsListId?: string } =>
@@ -131,6 +149,8 @@ export async function POST(req: NextRequest) {
       foiling?: string;
       value?: number;
       error?: string;
+      /** The list the card landed on (decides whether the add is announced). */
+      wantsListId?: string;
     }> = [];
 
     // Handle single printing (backwards compatibility)
@@ -142,6 +162,7 @@ export async function POST(req: NextRequest) {
         notes,
         ...listOf(wantsListId),
         ...offerOf(offer),
+        ...offerIfNewOf(offerIfNew),
       });
 
       results.push({
@@ -156,6 +177,7 @@ export async function POST(req: NextRequest) {
         foiling: result.success ? result.data.item?.foiling : undefined,
         value: result.success ? (result.data.item?.tcg_low ?? result.data.item?.tcg_market) : undefined, // tcg_low is THE price
         error: result.success ? undefined : result.error,
+        wantsListId: result.success ? result.data.item?.wantsListId : undefined,
       });
     }
 
@@ -179,6 +201,7 @@ export async function POST(req: NextRequest) {
           // A batch item may name its own list; else the request's
           ...listOf(item.wantsListId ?? wantsListId),
           ...offerOf(item.offer ?? offer),
+          ...offerIfNewOf(offerIfNew),
         });
 
         results.push({
@@ -191,6 +214,7 @@ export async function POST(req: NextRequest) {
           foiling: result.success ? result.data.item?.foiling : undefined,
           value: result.success ? (result.data.item?.tcg_low ?? result.data.item?.tcg_market) : undefined, // tcg_low is THE price
           error: result.success ? undefined : result.error,
+          wantsListId: result.success ? result.data.item?.wantsListId : undefined,
         });
       }
     }
@@ -199,10 +223,11 @@ export async function POST(req: NextRequest) {
 
     // Send Discord notification (fire and forget)
     try {
-      if (successfulResults.length > 0) {
+      const toAnnounce = await announceable(successfulResults, authResult.userId);
+      if (toAnnounce.length > 0) {
         const discordData = await calculateWantsNotificationData(
           { userId: authResult.userId, username: authResult.username },
-          successfulResults,
+          toAnnounce,
           authResult.userId
         );
 

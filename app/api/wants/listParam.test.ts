@@ -135,6 +135,16 @@ describe('POST /api/wants/add', () => {
     expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p2', offer: { mode: 'fixed', value: 4 } }));
   });
 
+  it('passes a price meant only for cards new to the list', async () => {
+    await addPOST(req('/api/wants/add', 'POST', {
+      wantsListId: 'l1',
+      offerIfNew: { mode: 'percent', value: 85 },
+      printings: [{ printingId: 'p1' }, { printingId: 'p2', offer: { mode: 'fixed', value: 4 } }],
+    }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p1', offerIfNew: { mode: 'percent', value: 85 } }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p2', offer: { mode: 'fixed', value: 4 } }));
+  });
+
   it('sends no price when the request has none', async () => {
     await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1' }));
     expect(svc.addWantsItem.mock.calls[0][1]).not.toHaveProperty('offer');
@@ -251,6 +261,15 @@ describe('GET /api/wants/get', () => {
   it('filters to the list in ?listId', async () => {
     await getGET(req('/api/wants/get?listId=l1'));
     expect(svc.getUserWants).toHaveBeenCalledWith('u1', expect.objectContaining({ wantsListId: 'l1' }), expect.anything());
+  });
+
+  it('carries each card\'s buy-list price', async () => {
+    svc.getUserWants.mockResolvedValue({
+      success: true,
+      data: { items: [{ printingId: 'p1', quantity: 1, addedAt: new Date(), offer: { mode: 'percent', value: 85 }, offerPrice: 8.5 }], total: 1, page: 1, pages: 1 },
+    } as any);
+    const json = await (await getGET(req('/api/wants/get?listId=l1'))).json();
+    expect(json.cards[0]).toMatchObject({ offer: { mode: 'percent', value: 85 }, offer_price: 8.5 });
   });
 
   it('reads as the signed-in user, so their own private lists are included', async () => {

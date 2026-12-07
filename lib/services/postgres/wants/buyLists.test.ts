@@ -178,6 +178,33 @@ describe('an offer on a buy-list card', () => {
     expect(added.item).toMatchObject({ offer: { mode: 'percent', value: 85 }, offerPrice: 17 });
   });
 
+  it('a price "if new" is put on a card new to the list, and never replaces an existing card\'s', async () => {
+    // the card from beforeEach is already there, with its own price
+    ok(await wantsService.updateWantsItem(them, printingId, { offer: { mode: 'fixed', value: 7.5 } }, buyId));
+    const again = ok(await wantsService.addWantsItem(them, {
+      printingId, quantity: 1, wantsListId: buyId, offerIfNew: { mode: 'percent', value: 85 },
+    }));
+    expect(again.item).toMatchObject({ quantity: 2, offer: { mode: 'fixed', value: 7.5 } });
+
+    const other = nanoid(21);
+    const [card] = await db.selectDistinct({ cardUniqueId: printings.cardUniqueId }).from(printings).limit(1);
+    await db.insert(printings).values({
+      printingId: other, cardUniqueId: card.cardUniqueId, set: 'tst', edition: 'N', foiling: 'C', rarity: 'C',
+      tcgLow: 20, lssPrintId: `test-${other}`,
+    });
+    testPrintingIds.push(other);
+    const fresh = ok(await wantsService.addWantsItem(them, {
+      printingId: other, quantity: 1, wantsListId: buyId, offerIfNew: { mode: 'percent', value: 85 },
+    }));
+    expect(fresh.item).toMatchObject({ offer: { mode: 'percent', value: 85 }, offerPrice: 17 });
+  });
+
+  it('a price "if new" is ignored on a wants list rather than refused', async () => {
+    const [main] = ok(await wantsService.listWantsLists(them));
+    const r = ok(await wantsService.addWantsItem(them, { printingId, quantity: 1, wantsListId: main.id, offerIfNew: { mode: 'percent', value: 85 } }));
+    expect(r.item).toMatchObject({ offer: null });
+  });
+
   it('refuses an add with a price onto a wants list, adding nothing', async () => {
     const [main] = ok(await wantsService.listWantsLists(them));
     const r = await wantsService.addWantsItem(them, { printingId, quantity: 1, wantsListId: main.id, offer: { mode: 'fixed', value: 5 } });
