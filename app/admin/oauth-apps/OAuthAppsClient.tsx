@@ -27,6 +27,7 @@ interface RegisteredApp {
   lastUsed: string | null;
   liveConnections: number;
   approved: { full: boolean; partner: boolean };
+  canApprovePartner: boolean;
   canDelete: boolean;
 }
 
@@ -244,7 +245,6 @@ export function OAuthAppsClient() {
             <tbody>
               {registrations.map(app => {
                 const key = `client:${app.clientId}`;
-                const waiting = !app.approved.full && !app.approved.partner;
                 return (
                   <tr key={app.clientId} className="border-t border-gray-200 dark:border-gray-800">
                     <td className={TD}>
@@ -259,7 +259,7 @@ export function OAuthAppsClient() {
                     <td className={TD}>{status(app.approved)}</td>
                     <td className={`${TD} whitespace-nowrap text-right`}>
                       <span className="inline-flex flex-wrap justify-end gap-2">
-                        {waiting && (
+                        {app.canApprovePartner && (
                           <button
                             type="button"
                             className={BUTTON}

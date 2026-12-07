@@ -56,7 +56,7 @@ describe('/api/admin/oauth-apps', () => {
     expect(body.data.view).toBe('waiting');
     expect(body.data.waitingCount).toBe(1);
     expect(body.data.registrations).toEqual([
-      { clientId: 'mcp_fake', name: 'Cintari', site: null, returnHosts: ['evil.example'], registeredAt: NOW.toISOString(), lastUsed: null, liveConnections: 0, approved: { full: false, partner: false }, canDelete: true },
+      { clientId: 'mcp_fake', name: 'Cintari', site: null, returnHosts: ['evil.example'], registeredAt: NOW.toISOString(), lastUsed: null, liveConnections: 0, approved: { full: false, partner: false }, canApprovePartner: true, canDelete: true },
     ]);
     expect(body.data.pagination).toEqual({ page: 1, pageSize: 20, total: 1, totalPages: 1 });
   });
@@ -68,6 +68,31 @@ describe('/api/admin/oauth-apps', () => {
       ['mcp_cintari', { full: false, partner: true }, false], // approved by client id: remove it from Allowed first
       ['mcp_claude1', { full: true, partner: false }, false], // players connected
       ['mcp_fake', { full: false, partner: false }, true],
+    ]);
+  });
+
+  // A partner's local dev app returns to localhost, which the loopback entry
+  // already approves for full access — it still needs its own partner approval.
+  it('offers partner approval to unapproved apps and to loopback apps without it, never to assistants', async () => {
+    mockList.mockResolvedValue({
+      success: true,
+      data: [...ENTRIES, { id: 'e3', kind: 'redirect_host' as const, value: 'localhost', label: 'Local apps', access: 'full' as const, createdAt: NOW }],
+    });
+    mockRecent.mockResolvedValue({
+      success: true,
+      data: [
+        { clientId: 'mcp_cintari', clientName: 'Cintari', clientUri: 'https://cintari.gg', redirectUris: ['https://cintari.gg/cb'], createdAt: NOW, lastUsed: null, liveConnections: 0 },
+        { clientId: 'mcp_claude1', clientName: 'Claude', clientUri: null, redirectUris: ['https://claude.ai/api/mcp/auth_callback'], createdAt: NOW, lastUsed: NOW, liveConnections: 2 },
+        { clientId: 'mcp_fake', clientName: 'Cintari', clientUri: null, redirectUris: ['https://evil.example/cb'], createdAt: NOW, lastUsed: null, liveConnections: 0 },
+        { clientId: 'mcp_localdev', clientName: 'Cintari (local dev)', clientUri: 'https://cintari.net', redirectUris: ['http://localhost:5173/cb'], createdAt: NOW, lastUsed: null, liveConnections: 0 },
+      ],
+    });
+    const body = await (await get('?view=all')).json();
+    expect(body.data.registrations.map((r: any) => [r.clientId, r.approved, r.canApprovePartner])).toEqual([
+      ['mcp_cintari', { full: false, partner: true }, false], // already has it
+      ['mcp_claude1', { full: true, partner: false }, false], // an assistant, approved by its host
+      ['mcp_fake', { full: false, partner: false }, true],
+      ['mcp_localdev', { full: true, partner: false }, true],
     ]);
   });
 
