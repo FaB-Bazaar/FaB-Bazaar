@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { parseFabraryCsv } from '@/lib/utils/fabrary-csv';
 import { fabraryClient } from '@/lib/client';
 import type { FabraryResolveResult, FabraryImportResult } from '@/lib/client/fabrary-client';
+import { useWantsAddTarget } from '@/hooks/useWantsAddTarget';
+import { WantsAddTargetPicker } from '@/components/wants/WantsAddTargetPicker';
 
 interface FabraryImportDialogProps {
   open: boolean;
@@ -27,6 +29,8 @@ export default function FabraryImportDialog({ open, onOpenChange, onImportComple
   const [resolved, setResolved] = useState<FabraryResolveResult | null>(null);
   const [resolveError, setResolveError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  // Which wants list the CSV's wants go to (Main unless the user picked another)
+  const { targetListId: wantsTargetListId } = useWantsAddTarget();
   const [result, setResult] = useState<FabraryImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,7 +98,8 @@ export default function FabraryImportDialog({ open, onOpenChange, onImportComple
     const res = await fabraryClient.importFabraryCollection(
       resolved.inventory,
       resolved.wants,
-      resolved.unresolved
+      resolved.unresolved,
+      wantsTargetListId
     );
     setImporting(false);
 
@@ -211,6 +216,12 @@ export default function FabraryImportDialog({ open, onOpenChange, onImportComple
                   <span className="text-muted-foreground">Wants entries</span>
                   <span className="font-medium text-foreground">{resolved.wants.length.toLocaleString()}</span>
                 </div>
+                {/* Which wants list they go to — only for someone with several lists */}
+                {resolved.wants.length > 0 && (
+                  <div className="flex justify-end">
+                    <WantsAddTargetPicker />
+                  </div>
+                )}
                 {resolved.unresolved.length > 0 && (
                   <div className="flex justify-between text-amber-600 dark:text-amber-500">
                     <span>Cards not found</span>

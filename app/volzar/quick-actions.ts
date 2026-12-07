@@ -21,6 +21,12 @@ import { getCardImageUrl, generateUniqueBinderSlug } from '@/lib/utils';
 import { matchesDeckFilter } from '@/lib/deck/deck-filter';
 import { deckColorBreakdown, type DeckViewCard } from '@/lib/deck/analytics';
 import { formatWantsRemoved } from '@/lib/wants/format-wants-removed';
+import { currentWantsAddTarget } from '@/lib/wants/add-target-client';
+
+/** "Added to <list>" for someone with several wants lists; nothing otherwise. */
+function wantsTargetNote(target: { name?: string; hasChoice: boolean }): string | undefined {
+  return target.hasChoice && target.name ? `Added to ${target.name}` : undefined;
+}
 
 /**
  * A display line. Binder/deck lines carry a drill target (one-click
@@ -1875,9 +1881,11 @@ export async function addSearchSelectionToWants(
 ): Promise<AddCardOutcome> {
   const { printingId, name, quantity } = selectionPrinting(selection);
   if (!printingId) return { ok: false, error: 'No printing selected.' };
-  const result = await wantsClient.addWantsItem(printingId, quantity);
+  // A new want lands on the list the user is adding to (Main unless they picked another)
+  const target = await currentWantsAddTarget();
+  const result = await wantsClient.addWantsItem(printingId, quantity, 'medium', target.listId);
   if (!result.success) return { ok: false, error: result.error };
-  return { ok: true, name };
+  return { ok: true, name, note: wantsTargetNote(target) };
 }
 
 export async function addSearchSelectionToDeck(
@@ -2182,9 +2190,11 @@ export async function addCompareRowToWants(row: CardRow): Promise<AddCardOutcome
   const printingId = row.preview.printingId;
   const qty = row.addQty ?? 0;
   if (!printingId || qty < 1) return { ok: false, error: 'Nothing to add.' };
-  const result = await wantsClient.addWantsItem(printingId, qty);
+  // A new want lands on the list the user is adding to (Main unless they picked another)
+  const target = await currentWantsAddTarget();
+  const result = await wantsClient.addWantsItem(printingId, qty, 'medium', target.listId);
   if (!result.success) return { ok: false, error: result.error };
-  return { ok: true, name: row.name };
+  return { ok: true, name: row.name, note: wantsTargetNote(target) };
 }
 
 /**

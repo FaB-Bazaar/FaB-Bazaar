@@ -15,6 +15,8 @@ interface ImportRequestBody {
   inventory: FabraryInventoryItem[]
   wants: FabraryWantsItem[]
   unresolved?: FabraryUnresolvedRow[]
+  /** The wants list the CSV's wants go to; omitted = the user's Main list. */
+  wantsListId?: string
 }
 
 export async function POST(request: NextRequest) {
@@ -32,6 +34,8 @@ export async function POST(request: NextRequest) {
   }
 
   const { inventory = [], wants = [], unresolved = [] } = body;
+  // The wants list to add the CSV's wants to; omitted = the user's Main list
+  const wantsListId = typeof body.wantsListId === 'string' && body.wantsListId ? body.wantsListId : undefined;
 
   if (inventory.length === 0 && wants.length === 0) {
     return NextResponse.json({ error: 'No items to import.' }, { status: 400 });
@@ -108,7 +112,7 @@ export async function POST(request: NextRequest) {
   if (wants.length > 0) {
     const wantsResult = await wantsService.bulkAddWants(
       userId,
-      wants.map(r => ({ printingId: r.printingId, quantity: r.quantity }))
+      wants.map(r => ({ printingId: r.printingId, quantity: r.quantity, ...(wantsListId ? { wantsListId } : {}) }))
     );
     if (wantsResult.success) {
       wantsAdded = wantsResult.data.summary.added + wantsResult.data.summary.updated;

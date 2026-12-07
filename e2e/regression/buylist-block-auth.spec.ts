@@ -141,3 +141,26 @@ test('reports success after adding the missing cards to wants', async ({ page })
   await expect(status).toContainText('Added 2 cards to your wants');
   await expect(status).not.toHaveClass(/error/);
 });
+
+// A reader with several wants lists: the block adds to the one they are
+// "adding to" (remembered site-wide) and names it. With one list — every test
+// above — nothing changes.
+test('adds the missing cards to the wants list the reader is adding to, and names it', async ({ page }) => {
+  const created = await (await page.request.post('/api/wants/lists', { data: { name: 'E2E Buylist target' } })).json();
+  const listId: string = created.data.id;
+  try {
+    await page.addInitScript((id: string) => localStorage.setItem('wants:add-target', id), listId);
+    const host = await mountBuylist(page, SHORTFALL_TIERS);
+
+    await host.locator('.add-btn').click();
+
+    const status = host.locator('.add-status');
+    await expect(status).toBeVisible({ timeout: 20_000 });
+    await expect(status).toContainText('Added 2 cards to E2E Buylist target');
+
+    const onList = await (await page.request.get(`/api/wants?listId=${listId}`)).json();
+    expect(onList.wantsList.cards).toHaveLength(2);
+  } finally {
+    await page.request.delete(`/api/wants/lists/${listId}`);
+  }
+});

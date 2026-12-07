@@ -7263,6 +7263,38 @@ function buildPlainTextExport(heading2, rollup, cards) {
   }
   return lines.join("\n");
 }
+const STORAGE_KEY = "wants:add-target";
+function resolveAddTarget(lists, storedId) {
+  if (lists.length === 0) return null;
+  if (storedId) {
+    const chosen = lists.find((l2) => l2.id === storedId);
+    if (chosen) return chosen;
+  }
+  return lists.find((l2) => l2.isDefault) ?? lists[0];
+}
+function readStoredAddTarget() {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+let listsRequest = null;
+function loadWantsLists(force = false) {
+  if (!listsRequest || force) {
+    listsRequest = fetch("/api/wants/lists").then((res) => res.json()).then((json) => json?.success && Array.isArray(json.data) ? json.data : []).catch(() => []);
+  }
+  return listsRequest;
+}
+async function currentWantsAddTarget() {
+  const lists = await loadWantsLists(true);
+  const target = resolveAddTarget(lists, readStoredAddTarget());
+  return {
+    listId: target && !target.isDefault ? target.id : void 0,
+    name: target?.name,
+    hasChoice: lists.length > 1
+  };
+}
 var __defProp$3 = Object.defineProperty;
 var __getOwnPropDesc$3 = Object.getOwnPropertyDescriptor;
 var __decorateClass$3 = (decorators, target, key, kind) => {
@@ -7435,16 +7467,18 @@ let FabBuylistBlock = class extends i$2 {
     this._addMessage = "";
     this._addFailed = false;
     try {
+      const target = await currentWantsAddTarget();
       const response = await fetch("/api/wants/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ printings })
+        body: JSON.stringify({ printings, ...target.listId ? { wantsListId: target.listId } : {} })
       });
       const result = await response.json();
       if (!response.ok || result.success === false) {
         throw new Error(result.error || "Could not update your wants list");
       }
-      this._addMessage = `Added ${printings.length} card${printings.length === 1 ? "" : "s"} to your wants`;
+      const where = target.hasChoice && target.name ? target.name : "your wants";
+      this._addMessage = `Added ${printings.length} card${printings.length === 1 ? "" : "s"} to ${where}`;
     } catch (e2) {
       this._addFailed = true;
       this._addMessage = e2 instanceof Error ? e2.message : "Could not update your wants list";

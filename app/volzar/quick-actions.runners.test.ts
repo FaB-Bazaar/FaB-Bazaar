@@ -11,7 +11,13 @@ vi.mock('@/lib/client', () => ({
   decksClient: { getUserDecks: vi.fn(), getDeck: vi.fn(), getInventoryComparison: vi.fn(), addPrintings: vi.fn(), removePrinting: vi.fn(), swapPrinting: vi.fn() },
 }));
 
+// Which wants list an add lands on: Main (no list id) unless a test says otherwise
+vi.mock('@/lib/wants/add-target-client', () => ({
+  currentWantsAddTarget: vi.fn(async () => ({ listId: undefined, name: 'Main', hasChoice: false })),
+}));
+
 // Import AFTER mocks (vi.mock is hoisted)
+import { currentWantsAddTarget } from '@/lib/wants/add-target-client';
 import {
   QUICK_ACTIONS, runHeroKit, fetchToBeatHeroes,
   addSearchSelectionToBinder, addSearchSelectionToWants, addSearchSelectionToDeck,
@@ -155,8 +161,19 @@ describe('addSearchSelectionToWants', () => {
 
     const result = await addSearchSelectionToWants(selection() as any);
 
-    expect(mockAddWantsItem).toHaveBeenCalledWith('pr1', 2);
+    // no list named: the user's Main list, as before
+    expect(mockAddWantsItem).toHaveBeenCalledWith('pr1', 2, 'medium', undefined);
     expect(result).toEqual({ ok: true, name: 'Enlightened Strike (Red)' });
+  });
+
+  it('adds to the wants list the user is adding to, and says which', async () => {
+    mockAddWantsItem.mockResolvedValue({ success: true, data: {} } as any);
+    vi.mocked(currentWantsAddTarget).mockResolvedValueOnce({ listId: 'list-kano', name: 'Kano Deck', hasChoice: true });
+
+    const result = await addSearchSelectionToWants(selection() as any);
+
+    expect(mockAddWantsItem).toHaveBeenCalledWith('pr1', 2, 'medium', 'list-kano');
+    expect(result).toEqual({ ok: true, name: 'Enlightened Strike (Red)', note: 'Added to Kano Deck' });
   });
 
   it('falls back to printing.unique_id — the dialog maps printing_id onto unique_id in its grouped shape', async () => {
@@ -164,7 +181,7 @@ describe('addSearchSelectionToWants', () => {
 
     await addSearchSelectionToWants(selection({ printing: { unique_id: 'pr2', display_name: 'X' } }) as any);
 
-    expect(mockAddWantsItem).toHaveBeenCalledWith('pr2', 2);
+    expect(mockAddWantsItem).toHaveBeenCalledWith('pr2', 2, 'medium', undefined);
   });
 
   it('surfaces the client error on failure', async () => {

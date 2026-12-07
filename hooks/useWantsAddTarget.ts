@@ -18,25 +18,9 @@ import {
   WANTS_ADD_TARGET_EVENT,
 } from "@/lib/wants/add-target";
 import { WANTS_LISTS_UPDATED_EVENT } from "@/lib/wants/new-list-request";
+import { loadWantsLists as loadLists, type WantsAddTargetList } from "@/lib/wants/add-target-client";
 
-export interface WantsAddTargetList {
-  id: string;
-  name: string;
-  isDefault: boolean;
-}
-
-// One request shared by every component using the hook on a page.
-let listsRequest: Promise<WantsAddTargetList[]> | null = null;
-
-function loadLists(force = false): Promise<WantsAddTargetList[]> {
-  if (!listsRequest || force) {
-    listsRequest = fetch("/api/wants/lists")
-      .then((res) => res.json())
-      .then((json) => (json?.success && Array.isArray(json.data) ? json.data : []))
-      .catch(() => []);
-  }
-  return listsRequest;
-}
+export type { WantsAddTargetList };
 
 export function useWantsAddTarget() {
   // Read the context directly (not useAuth, which throws without a provider):

@@ -13,7 +13,13 @@ vi.mock('@/lib/client', () => ({
   decksClient: { getInventoryComparison: vi.fn() },
 }));
 
+// Which wants list an add lands on: Main (no list id) unless a test says otherwise
+vi.mock('@/lib/wants/add-target-client', () => ({
+  currentWantsAddTarget: vi.fn(async () => ({ listId: undefined, name: 'Main', hasChoice: false })),
+}));
+
 // Import AFTER mocks (vi.mock is hoisted)
+import { currentWantsAddTarget } from '@/lib/wants/add-target-client';
 import { runDeckCompareDrill, addCompareRowToWants, addCompareRowToBinder, type CardRow } from './quick-actions';
 import { bindersClient, decksClient, wantsClient } from '@/lib/client';
 
@@ -56,7 +62,18 @@ describe('addCompareRowToWants', () => {
     mockAddWants.mockResolvedValue({ success: true } as any);
     const outcome = await addCompareRowToWants(row());
     expect(outcome.ok).toBe(true);
-    expect(mockAddWants).toHaveBeenCalledWith('p-miss', 3);
+    // no list named: the user's Main list, as before
+    expect(mockAddWants).toHaveBeenCalledWith('p-miss', 3, 'medium', undefined);
+  });
+
+  it('adds the shortage to the wants list the user is adding to, and says which', async () => {
+    mockAddWants.mockResolvedValue({ success: true } as any);
+    vi.mocked(currentWantsAddTarget).mockResolvedValueOnce({ listId: 'list-kano', name: 'Kano Deck', hasChoice: true });
+
+    const outcome = await addCompareRowToWants(row());
+
+    expect(mockAddWants).toHaveBeenCalledWith('p-miss', 3, 'medium', 'list-kano');
+    expect(outcome).toMatchObject({ ok: true, note: 'Added to Kano Deck' });
   });
 
   it('fails cleanly when the row has nothing to add', async () => {

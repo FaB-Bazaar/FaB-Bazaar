@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { buildTcgAffiliateLink } from './utils/affiliate-link-builder';
 import { buildMassEntryText, buildPlainTextExport } from './utils/buylist-export';
 import { watchTheme, unwatchTheme } from './utils/theme';
+import { currentWantsAddTarget } from './utils/wants-add-target';
 
 /**
  * fab-buylist-block - Grouped, priced shopping list for a hero or archetype.
@@ -1032,10 +1033,14 @@ export class FabBuylistBlock extends LitElement {
     this._addFailed = false;
 
     try {
+      // The wants list the reader is "adding to" (Main unless they picked
+      // another elsewhere on the site); named in the confirmation when they
+      // have more than one list.
+      const target = await currentWantsAddTarget();
       const response = await fetch('/api/wants/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ printings }),
+        body: JSON.stringify({ printings, ...(target.listId ? { wantsListId: target.listId } : {}) }),
       });
       const result = await response.json();
 
@@ -1043,7 +1048,8 @@ export class FabBuylistBlock extends LitElement {
         throw new Error(result.error || 'Could not update your wants list');
       }
 
-      this._addMessage = `Added ${printings.length} card${printings.length === 1 ? '' : 's'} to your wants`;
+      const where = target.hasChoice && target.name ? target.name : 'your wants';
+      this._addMessage = `Added ${printings.length} card${printings.length === 1 ? '' : 's'} to ${where}`;
     } catch (e) {
       this._addFailed = true;
       this._addMessage = e instanceof Error ? e.message : 'Could not update your wants list';

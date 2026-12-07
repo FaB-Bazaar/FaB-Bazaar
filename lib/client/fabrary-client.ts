@@ -30,13 +30,15 @@ export async function resolveFabraryCollection(file: File): Promise<ApiResponse<
 export async function importFabraryCollection(
   inventory: FabraryInventoryItem[],
   wants: FabraryWantsItem[],
-  unresolved: FabraryUnresolvedRow[]
+  unresolved: FabraryUnresolvedRow[],
+  /** The wants list the CSV's wants go to; omitted = the user's Main list. */
+  wantsListId?: string
 ): Promise<ApiResponse<FabraryImportResult>> {
   try {
     const response = await fetch('/api/collection/fabrary-import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inventory, wants, unresolved }),
+      body: JSON.stringify({ inventory, wants, unresolved, ...(wantsListId ? { wantsListId } : {}) }),
     });
     return handleResponse<FabraryImportResult>(response);
   } catch (error) {

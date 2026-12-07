@@ -82,4 +82,26 @@ describe('POST /api/collection/fabrary-import', () => {
     expect(res.status).toBe(200);
     expect(mockCreate.mock.calls[0][1].slug).toBe('csv-import-2026-08-2');
   });
+
+  it('adds the wants to the wants list named in the request', async () => {
+    mockList.mockResolvedValue({ success: true, data: [] } as never);
+    mockWants.mockResolvedValue({ success: true, data: { summary: { added: 1, updated: 0, failed: 0 } } } as never);
+
+    await post({
+      inventory: [],
+      wants: [{ printingId: 'p1', quantity: 2 }],
+      wantsListId: 'list-kano',
+    });
+
+    expect(mockWants).toHaveBeenCalledWith(USER, [{ printingId: 'p1', quantity: 2, wantsListId: 'list-kano' }]);
+  });
+
+  it('adds the wants to the default list when none is named', async () => {
+    mockList.mockResolvedValue({ success: true, data: [] } as never);
+    mockWants.mockResolvedValue({ success: true, data: { summary: { added: 1, updated: 0, failed: 0 } } } as never);
+
+    await post({ inventory: [], wants: [{ printingId: 'p1', quantity: 2 }] });
+
+    expect(mockWants).toHaveBeenCalledWith(USER, [{ printingId: 'p1', quantity: 2 }]);
+  });
 });
