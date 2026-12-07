@@ -36,6 +36,8 @@ interface CardSearchDialogProps {
   destination?: "binder" | "wants" | "event-wants" | "deck"
   /** Seed the search box with this query each time the dialog opens (e.g. from a binder "no results" shortcut). */
   initialQuery?: string
+  /** Extra fields shown above the Add buttons for the chosen printing (a buy list's price). */
+  renderExtraFields?: (printing: any) => React.ReactNode
 }
 
 // --- MODIFICATION START ---
@@ -47,7 +49,7 @@ const fabShorthandParser = new FABShorthandParser();
 // Pause after the last keystroke before searching.
 const SEARCH_DEBOUNCE_MS = 250
 
-export default function CardSearchDialog({ open, onOpenChange, onSelectCard, destination, initialQuery }: CardSearchDialogProps) {
+export default function CardSearchDialog({ open, onOpenChange, onSelectCard, destination, initialQuery, renderExtraFields }: CardSearchDialogProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [cards, setCards] = useState<any[]>([])
@@ -494,6 +496,9 @@ export default function CardSearchDialog({ open, onOpenChange, onSelectCard, des
                     <Label htmlFor="quantity-stepper" className="font-medium text-sm">Quantity:</Label>
                     <QuantityStepper value={quantity} onChange={setQuantity} minValue={1} />
                 </div>
+                {renderExtraFields && selectedPrinting && (
+                  <div className="mb-4 px-2">{renderExtraFields(selectedPrinting)}</div>
+                )}
                 {destination === "binder" && (
                   <div className="flex items-center justify-between mb-4 px-2">
                     <Label htmlFor="for-trade-toggle" className="font-medium text-sm">Add as available for trade:</Label>

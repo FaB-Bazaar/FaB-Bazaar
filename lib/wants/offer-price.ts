@@ -12,6 +12,10 @@
 
 export type WantOffer = { mode: 'fixed'; value: number } | { mode: 'percent'; value: number };
 
+/** The percent of TCG low a percent offer starts at (owner call, 2026-12). */
+export const DEFAULT_OFFER_PERCENT = 85;
+export const defaultPercentOffer = (): WantOffer => ({ mode: 'percent', value: DEFAULT_OFFER_PERCENT });
+
 const MAX_FIXED = 100_000; // dollars
 const MAX_PERCENT = 500;
 

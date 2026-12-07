@@ -163,6 +163,28 @@ describe('an offer on a buy-list card', () => {
     return row;
   };
 
+  it('can be set while adding the card', async () => {
+    const other = nanoid(21);
+    const [card] = await db.selectDistinct({ cardUniqueId: printings.cardUniqueId }).from(printings).limit(1);
+    await db.insert(printings).values({
+      printingId: other, cardUniqueId: card.cardUniqueId, set: 'tst', edition: 'N', foiling: 'R', rarity: 'C',
+      tcgLow: 20, lssPrintId: `test-${other}`,
+    });
+    testPrintingIds.push(other);
+
+    const added = ok(await wantsService.addWantsItem(them, {
+      printingId: other, quantity: 1, wantsListId: buyId, offer: { mode: 'percent', value: 85 },
+    }));
+    expect(added.item).toMatchObject({ offer: { mode: 'percent', value: 85 }, offerPrice: 17 });
+  });
+
+  it('refuses an add with a price onto a wants list, adding nothing', async () => {
+    const [main] = ok(await wantsService.listWantsLists(them));
+    const r = await wantsService.addWantsItem(them, { printingId, quantity: 1, wantsListId: main.id, offer: { mode: 'fixed', value: 5 } });
+    expect(r.success).toBe(false);
+    expect(ok(await wantsService.getWantsItem(them, printingId, main.id))).toBeNull();
+  });
+
   it('starts with no offer', async () => {
     expect(await item()).toMatchObject({ offer: null, offerPrice: null });
   });

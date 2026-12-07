@@ -23,6 +23,7 @@ import { WantsFilterSidebar } from "@/components/wants/WantsFilterSidebar";
 import { WantsListSwitcher, type WantsListTab, type WantsListPresetKey } from "@/components/wants/WantsListSwitcher";
 import { WANTS_LIST_PRESETS, wantsListShareNotice, type WantsListVisibility } from "@/lib/wants/list-visibility";
 import type { WantOffer } from "@/lib/wants/offer-price";
+import { OfferFields, defaultOfferDraft, offerFromDraft, type OfferDraft } from "@/components/wants/OfferControl";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { pickActiveList, wantsPageHref, wantsListShareHref } from "@/lib/wants/active-list";
@@ -303,6 +304,10 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     }
   };
 
+  // Buy lists: the price put on a card as it is added. A percent is kept from
+  // one add to the next; a fixed price belongs to one card, so it resets.
+  const [addOfferDraft, setAddOfferDraft] = useState<OfferDraft>(defaultOfferDraft);
+
   // Buy lists: set or clear what the owner will pay for a card
   const handleOfferChange = async (id: string, offer: WantOffer | null): Promise<string | null> => {
     const result = await wantsClient.updateWantsItem(id, { offer }, activeListId ?? undefined);
@@ -428,13 +433,18 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
       return;
     }
 
+    // A price that makes no sense is not sent; the card is added without one
+    const draftOffer = activeList?.kind === 'buylist' ? offerFromDraft(addOfferDraft) : null;
+    const addOffer = draftOffer?.ok ? draftOffer.offer : null;
+    if (addOfferDraft.mode === 'fixed') setAddOfferDraft(defaultOfferDraft());
+
     const existingCardIndex = cards.findIndex(c =>
       (c.printingId || c.printingDetails?.printing_id) === printingId
     );
 
     if (existingCardIndex !== -1) {
       setCards(prev => prev.map((c, index) =>
-        index === existingCardIndex ? { ...c, quantity: c.quantity + quantity } : c
+        index === existingCardIndex ? { ...c, quantity: c.quantity + quantity, ...(addOffer ? { offer: addOffer } : {}) } : c
       ));
     } else {
       const newCardForUI = {
@@ -444,6 +454,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
         name: card?.name || printing?.display_name,
         quantity: quantity,
         priority: 'medium',
+        offer: addOffer,
         printingDetails: { ...printing, printing_id: printingId }
       };
       setCards(prev => [newCardForUI, ...prev]);
@@ -454,7 +465,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     }
 
     try {
-      const result = await wantsClient.addWantsItem(printingId, quantity, 'medium', activeListId ?? undefined);
+      const result = await wantsClient.addWantsItem(printingId, quantity, 'medium', activeListId ?? undefined, addOffer);
       if (!result.success) console.error('API Error:', result.error);
     } catch (err) {
       console.error('Fetch Error:', err);
@@ -587,6 +598,23 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
         onOpenChange={setIsCardSearchOpen}
         onSelectCard={(data, shouldContinue) => handleAddCardToWants(data, shouldContinue)}
         destination="wants"
+        // A buy list asks for the price while adding (85% of TCG Low unless changed)
+        renderExtraFields={
+          activeList?.kind === 'buylist'
+            ? (printing) => (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">What you will pay</p>
+                  <OfferFields
+                    idPrefix="offer-add"
+                    draft={addOfferDraft}
+                    onChange={setAddOfferDraft}
+                    tcgLow={printing?.tcg_low}
+                    allowNone
+                  />
+                </div>
+              )
+            : undefined
+        }
       />
 
       {/* Slim affiliate disclosure */}

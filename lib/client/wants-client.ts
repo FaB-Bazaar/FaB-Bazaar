@@ -210,13 +210,15 @@ export async function addWantsItem(
   printingId: string,
   quantity: number = 1,
   priority: 'high' | 'medium' | 'low' = 'medium',
-  wantsListId?: string
+  wantsListId?: string,
+  /** Buy lists: the price to put on the card. */
+  offer?: { mode: 'fixed' | 'percent'; value: number } | null
 ): Promise<ApiResponse<AddWantsResultDTO>> {
   try {
     const response = await fetch('/api/wants/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ printingId, quantity, priority, ...(wantsListId ? { wantsListId } : {}) }),
+      body: JSON.stringify({ printingId, quantity, priority, ...(wantsListId ? { wantsListId } : {}), ...(offer ? { offer } : {}) }),
     });
     return await handleResponse<AddWantsResultDTO>(response);
   } catch (error) {

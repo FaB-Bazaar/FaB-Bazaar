@@ -100,7 +100,10 @@ export async function POST(req: NextRequest) {
       notes = "",
       printings, // Array of { printingId, quantity, priority?, notes?, wantsListId? }
       wantsListId, // The list to add to; omitted = the user's Main list
+      offer, // Buy lists: the price to put on the card(s) — { mode: 'fixed' | 'percent', value }
     } = body;
+    // Only passed when the request has one, so an add never clears a price
+    const offerOf = (value: unknown) => (value && typeof value === "object" ? { offer: value as any } : {});
     const listOf = (value: unknown): { wantsListId?: string } =>
       typeof value === "string" && value ? { wantsListId: value } : {};
 
@@ -138,6 +141,7 @@ export async function POST(req: NextRequest) {
         priority,
         notes,
         ...listOf(wantsListId),
+        ...offerOf(offer),
       });
 
       results.push({
@@ -174,6 +178,7 @@ export async function POST(req: NextRequest) {
           notes: item.notes,
           // A batch item may name its own list; else the request's
           ...listOf(item.wantsListId ?? wantsListId),
+          ...offerOf(item.offer ?? offer),
         });
 
         results.push({

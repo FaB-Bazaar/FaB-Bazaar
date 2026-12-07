@@ -119,6 +119,26 @@ describe('POST /api/wants/add', () => {
     await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1' }));
     expect(svc.addWantsItem.mock.calls[0][1].wantsListId).toBeUndefined();
   });
+
+  it('passes a price set while adding (buy lists)', async () => {
+    await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1', wantsListId: 'l1', offer: { mode: 'percent', value: 85 } }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ offer: { mode: 'percent', value: 85 } }));
+  });
+
+  it('a batch item can carry its own price, else the request\'s', async () => {
+    await addPOST(req('/api/wants/add', 'POST', {
+      wantsListId: 'l1',
+      offer: { mode: 'percent', value: 85 },
+      printings: [{ printingId: 'p1' }, { printingId: 'p2', offer: { mode: 'fixed', value: 4 } }],
+    }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p1', offer: { mode: 'percent', value: 85 } }));
+    expect(svc.addWantsItem).toHaveBeenCalledWith('u1', expect.objectContaining({ printingId: 'p2', offer: { mode: 'fixed', value: 4 } }));
+  });
+
+  it('sends no price when the request has none', async () => {
+    await addPOST(req('/api/wants/add', 'POST', { printingId: 'p1' }));
+    expect(svc.addWantsItem.mock.calls[0][1]).not.toHaveProperty('offer');
+  });
 });
 
 describe('POST /api/wants/remove', () => {

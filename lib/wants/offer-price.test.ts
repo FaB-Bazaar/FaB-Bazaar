@@ -3,7 +3,7 @@
  * amount, or a percent of TCG low that follows the market.
  */
 import { describe, it, expect } from 'vitest';
-import { computeOfferPrice, normalizeOffer, describeOffer } from './offer-price';
+import { computeOfferPrice, normalizeOffer, describeOffer, DEFAULT_OFFER_PERCENT, defaultPercentOffer } from './offer-price';
 
 describe('computeOfferPrice', () => {
   it('is the fixed amount, whatever the market price', () => {
@@ -52,6 +52,13 @@ describe('normalizeOffer (what a request may send)', () => {
     expect(normalizeOffer({ mode: 'fixed', value: 'abc' }).ok).toBe(false);
     expect(normalizeOffer({ mode: 'weird', value: 5 }).ok).toBe(false);
     expect(normalizeOffer('12').ok).toBe(false);
+  });
+});
+
+describe('the default percent offer', () => {
+  it('is 85% of TCG low', () => {
+    expect(DEFAULT_OFFER_PERCENT).toBe(85);
+    expect(defaultPercentOffer()).toEqual({ mode: 'percent', value: 85 });
   });
 });
 
