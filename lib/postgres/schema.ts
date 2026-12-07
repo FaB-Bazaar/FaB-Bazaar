@@ -774,6 +774,11 @@ export const wantsLists = pgTable('wants_lists', {
   // land here; the database creates it on demand ("Main").
   isDefault: boolean('is_default').default(false).notNull(),
 
+  // 'wants' (looking to trade for) or 'buylist' (will pay for — each card can
+  // carry an offer). Set at creation; Main is always 'wants' (migration 0143).
+  // Rules: lib/wants/list-visibility.ts.
+  kind: text('kind').$type<'wants' | 'buylist'>().default('wants').notNull(),
+
   visibilityLevel: visibilityLevelEnum('visibility_level').default('public').notNull(),
   allowInMatching: boolean('allow_in_matching').default(true).notNull(),
   allowWhoWants: boolean('allow_who_wants').default(true).notNull(),
@@ -811,7 +816,9 @@ export const wantsItems = pgTable('wants_items', {
   quantity: integer('quantity').notNull().default(1),
   priority: priorityEnum('priority').default('medium').notNull(),
   notes: text('notes'),
-  maxPrice: real('max_price'),  // Maximum price willing to pay
+  // A buy-list card's offer — one of these, never both (check constraint):
+  maxPrice: real('max_price'),          // a fixed dollar amount
+  pricePercent: real('price_percent'),  // a percent of TCG low (lib/wants/offer-price.ts)
 
   // Timestamps
   addedAt: timestamp('added_at').defaultNow().notNull(),

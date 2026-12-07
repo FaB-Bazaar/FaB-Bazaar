@@ -6,6 +6,7 @@
  */
 
 import type { AsyncResult, PaginationOptions } from './common';
+import type { WantOffer } from '@/lib/wants/offer-price';
 
 // ====================================
 // DTOs (Data Transfer Objects)
@@ -20,6 +21,10 @@ export interface WantsItemDTO {
   userId: string;
   /** The wants list this card is on. */
   wantsListId?: string;
+  /** Buy lists only: what the owner will pay (fixed, or a percent of TCG low). Null = none set. */
+  offer?: WantOffer | null;
+  /** Today's dollar offer (a percent offer worked out from tcg_low); null when there is none. */
+  offerPrice?: number | null;
   printingId: string;
   card_unique_id: string;
   quantity: number;
@@ -90,6 +95,12 @@ export interface WantsListDTO {
   description?: string;
   /** The user's "Main" list: wants added without naming a list land here. */
   isDefault: boolean;
+  /**
+   * 'wants' — looking to trade for. 'buylist' — will pay for: each card can
+   * carry an offer, and for other people the list is kept out of who-wants,
+   * trade matching and the combined wants view. Set at creation.
+   */
+  kind: 'wants' | 'buylist';
   visibility: {
     level: 'public' | 'unlisted' | 'private';
     allowInMatching: boolean;
@@ -113,6 +124,8 @@ export type WantsListVisibilityChange = Partial<WantsListDTO['visibility']>;
 export interface CreateWantsListDTO {
   name: string;
   description?: string;
+  /** Omitted = a wants list. */
+  kind?: 'wants' | 'buylist';
   /** Omitted = public and fully open. */
   visibility?: WantsListVisibilityChange;
   hideValue?: boolean;
@@ -135,6 +148,8 @@ export interface MoveWantsItemsResultDTO {
 
 export interface CreateWantsItemDTO {
   printingId: string;
+  /** Buy lists only: what the owner will pay. */
+  offer?: WantOffer | null;
   /** The list to add to. Omitted = the user's Main list. */
   wantsListId?: string;
   quantity?: number;
@@ -149,6 +164,8 @@ export interface UpdateWantsItemDTO {
   quantity?: number;
   priority?: 'high' | 'medium' | 'low';
   notes?: string;
+  /** Buy lists only: set the offer, or null to clear it. Omitted = leave it alone. */
+  offer?: WantOffer | null;
   // Extended fields that can be updated
   value?: number;
   set?: string;

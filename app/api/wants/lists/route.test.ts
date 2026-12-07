@@ -212,6 +212,26 @@ describe('visibility settings through the API', () => {
   });
 });
 
+describe('list kind through the API', () => {
+  it('POST creates a buy list when asked', async () => {
+    mockCreate.mockResolvedValue({ success: true, data: LIST } as any);
+    await POST(req('/api/wants/lists', 'POST', { name: 'Buying', kind: 'buylist' }));
+    expect(mockCreate).toHaveBeenCalledWith('u1', { name: 'Buying', description: undefined, kind: 'buylist' });
+  });
+
+  it('POST 400s on an unknown kind', async () => {
+    const res = await POST(req('/api/wants/lists', 'POST', { name: 'X', kind: 'auction' }));
+    expect(res.status).toBe(400);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('PATCH never changes a list\'s kind', async () => {
+    mockUpdate.mockResolvedValue({ success: true, data: LIST } as any);
+    await PATCH(req('/api/wants/lists/l1', 'PATCH', { name: 'New', kind: 'buylist' }), params('l1'));
+    expect(mockUpdate).toHaveBeenCalledWith('l1', 'u1', { name: 'New' });
+  });
+});
+
 describe('DELETE /api/wants/lists/[listId]', () => {
   it('deletes the caller\'s list', async () => {
     mockDelete.mockResolvedValue({ success: true, data: true } as any);

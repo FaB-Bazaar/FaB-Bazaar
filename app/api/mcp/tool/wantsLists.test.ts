@@ -47,8 +47,8 @@ describe('list_wants_lists', () => {
     expect(result.success).toBe(true);
     expect(urlOf(mockFetch.mock.calls[0])).toBe('http://localhost:3000/api/wants/lists');
     expect(result.data.lists).toEqual([
-      { id: 'id-main', name: 'Main', isDefault: true, cards: 13, copies: 30, visibility: 'public', url: 'https://fabbazaar.app/wants/list/id-main' },
-      { id: 'id-kano', name: 'Kano Deck', isDefault: false, cards: 4, copies: 9, visibility: 'private', url: 'https://fabbazaar.app/wants/list/id-kano' },
+      { id: 'id-main', name: 'Main', kind: 'wants', isDefault: true, cards: 13, copies: 30, visibility: 'public', url: 'https://fabbazaar.app/wants/list/id-main' },
+      { id: 'id-kano', name: 'Kano Deck', kind: 'wants', isDefault: false, cards: 4, copies: 9, visibility: 'private', url: 'https://fabbazaar.app/wants/list/id-kano' },
     ]);
     expect(result.message).toContain('Kano Deck');
   });
@@ -73,16 +73,30 @@ describe('create_wants_list', () => {
     expect(result.data.list).toMatchObject({ id: 'id-new', name: 'Cube', url: 'https://fabbazaar.app/wants/list/id-new' });
   });
 
-  it('creates a private buy list when asked', async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'id-new', name: 'Buy', isDefault: false, visibility: { level: 'private' } } }));
+  it('creates a buy list when asked — public, like any new list', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'id-new', name: 'Buying', isDefault: false, kind: 'buylist', visibility: { level: 'public' } } }));
 
-    await createWantsListTool.handler({ name: 'Buy', private: true }, USER);
+    const result: any = await createWantsListTool.handler({ name: 'Buying', kind: 'buylist' }, USER);
 
-    expect(bodyOf(mockFetch.mock.calls[0])).toEqual({
-      name: 'Buy',
-      visibility: { level: 'private', allowInMatching: false, allowWhoWants: false, allowDiscordCommands: false },
-      hideValue: true,
-    });
+    expect(bodyOf(mockFetch.mock.calls[0])).toEqual({ name: 'Buying', kind: 'buylist' });
+    expect(result.data.list).toMatchObject({ kind: 'buylist', visibility: 'public' });
+    expect(result.message).toContain('buy list');
+  });
+
+  it('creates a private list when asked, of either kind', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ success: true, data: { id: 'id-new', name: 'X', isDefault: false, kind: 'wants', visibility: { level: 'private' } } }));
+
+    await createWantsListTool.handler({ name: 'Secret', private: true }, USER);
+    expect(bodyOf(mockFetch.mock.calls[0])).toEqual({ name: 'Secret', visibility: { level: 'private' } });
+
+    await createWantsListTool.handler({ name: 'Secret buys', kind: 'buylist', private: true }, USER);
+    expect(bodyOf(mockFetch.mock.calls[1])).toEqual({ name: 'Secret buys', kind: 'buylist', visibility: { level: 'private' } });
+  });
+
+  it('refuses an unknown kind without calling the API', async () => {
+    const result: any = await createWantsListTool.handler({ name: 'X', kind: 'auction' }, USER);
+    expect(result.success).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('needs a name', async () => {

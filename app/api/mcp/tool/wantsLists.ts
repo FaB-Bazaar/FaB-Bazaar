@@ -3,7 +3,6 @@
 //   that add_to_wants / remove_from_wants / get_wants use.
 import { mcpFetch, getMcpApiBaseUrl } from '@/lib/mcp-fetch';
 import { matchWantsList } from '@/lib/wants/match-list';
-import { WANTS_LIST_PRESETS } from '@/lib/wants/list-visibility';
 import { wantsListShareHref } from '@/lib/wants/active-list';
 
 const SITE_URL = 'https://fabbazaar.app';
@@ -12,6 +11,7 @@ export interface McpWantsList {
   id: string;
   name: string;
   isDefault: boolean;
+  kind?: string;
   itemCount?: number;
   totalQuantity?: number;
   visibility?: { level?: string };
@@ -62,12 +62,15 @@ export const listWantsListsTool = {
   name: 'list_wants_lists',
   description: `🗂️ LIST WANTS LISTS: the user's named wants lists
 
-  A user can keep several wants lists (e.g. one per deck, a cube, a private buy list). "Main" is the
-  default list: add_to_wants with no list goes there.
+  A user can keep several lists (e.g. one per deck, a cube). "Main" is the default list: add_to_wants with
+  no list goes there. Each list is one of two KINDS:
+   • wants   — cards they are looking to trade for (counted in who-wants and trade matching)
+   • buylist — cards they will PAY for; each card can carry an offer (a fixed price or a % of TCG Low).
+               Kept out of who-wants and trade matching.
 
-  Returns each list's id, name, card counts, visibility (public / unlisted / private) and its address.
+  Returns each list's id, name, kind, card counts, visibility (public / unlisted / private) and its address.
 
-  🖥️ Present as a markdown table: Name | Cards | Copies | Visibility | Link
+  🖥️ Present as a markdown table: Name | Kind | Cards | Copies | Visibility | Link
 
   📋 **CALL FORMAT:** {}
 
@@ -86,6 +89,7 @@ export const listWantsListsTool = {
       const lists = loaded.lists.map((l) => ({
         id: l.id,
         name: l.name,
+        kind: l.kind === 'buylist' ? 'buylist' : 'wants',
         isDefault: l.isDefault,
         cards: l.itemCount ?? 0,
         copies: l.totalQuantity ?? 0,
@@ -94,7 +98,7 @@ export const listWantsListsTool = {
       }));
 
       const lines = lists.map(
-        (l) => `• ${l.name}${l.isDefault ? ' (default)' : ''} — ${l.cards} card${l.cards === 1 ? '' : 's'}, ${l.copies} cop${l.copies === 1 ? 'y' : 'ies'}, ${l.visibility} — ${l.url}`
+        (l) => `• ${l.name}${l.isDefault ? ' (default)' : ''}${l.kind === 'buylist' ? ' [buy list]' : ''} — ${l.cards} card${l.cards === 1 ? '' : 's'}, ${l.copies} cop${l.copies === 1 ? 'y' : 'ies'}, ${l.visibility} — ${l.url}`
       );
       return {
         success: true,
@@ -114,16 +118,19 @@ export const createWantsListTool = {
   Use when the user wants a separate list (for a deck, a cube, cards to buy…). Then add cards to it with
   add_to_wants and listName.
 
-  • private: true → a private buy list: only the owner sees it, and nobody matches against it.
-  • private omitted/false → public: visible to others and counted for trade matching.
+  • kind: "wants" (default) → cards to trade for; counted in who-wants and trade matching.
+  • kind: "buylist" → cards the user will pay for. Public by default, but kept out of who-wants and
+    trade matching; each card can carry an offer price.
+  • private: true → only the owner can see it (either kind). Omitted → public.
 
-  📋 **CALL FORMAT:** { "name": "Kano Deck" }   or   { "name": "Buy list", "private": true }`,
+  📋 **CALL FORMAT:** { "name": "Kano Deck" }   or   { "name": "Buying", "kind": "buylist" }`,
 
   parameters: {
     type: 'object',
     properties: {
       name: { type: 'string', description: 'The list name' },
-      private: { type: 'boolean', default: false, description: 'true = a private buy list only the owner can see' },
+      kind: { type: 'string', enum: ['wants', 'buylist'], default: 'wants', description: 'wants = to trade for; buylist = will pay for' },
+      private: { type: 'boolean', default: false, description: 'true = only the owner can see the list' },
     },
     required: ['name'],
   },
@@ -133,10 +140,19 @@ export const createWantsListTool = {
       const name = typeof params?.name === 'string' ? params.name.trim() : '';
       if (!name) return { success: false, error: 'A wants list needs a name.' };
 
+      const kind = params?.kind;
+      if (kind !== undefined && kind !== 'wants' && kind !== 'buylist') {
+        return { success: false, error: 'kind must be "wants" or "buylist".' };
+      }
+
       const tokenToUse = authenticatedUser?.mcpToken || token;
       if (!tokenToUse) return { success: false, error: 'Authentication required: no bearer token found.' };
 
-      const body = params?.private === true ? { name, ...WANTS_LIST_PRESETS.privateBuyList } : { name };
+      const body = {
+        name,
+        ...(kind === 'buylist' ? { kind } : {}),
+        ...(params?.private === true ? { visibility: { level: 'private' } } : {}),
+      };
       const response = await mcpFetch(`${getMcpApiBaseUrl()}/api/wants/lists`, {
         method: 'POST',
         headers: authHeaders(tokenToUse),
@@ -151,12 +167,13 @@ export const createWantsListTool = {
       const list = {
         id: created.id,
         name: created.name,
+        kind: created.kind === 'buylist' ? 'buylist' : 'wants',
         visibility: created.visibility?.level ?? 'public',
         url: listUrl(created),
       };
       return {
         success: true,
-        message: `✅ Created the ${list.visibility} wants list "${list.name}" — ${list.url}`,
+        message: `✅ Created the ${list.visibility} ${list.kind === 'buylist' ? 'buy list' : 'wants list'} "${list.name}" — ${list.url}`,
         data: { list },
       };
     } catch (error) {

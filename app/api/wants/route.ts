@@ -82,6 +82,9 @@ export async function GET(request: NextRequest) {
         id: item.printingId,
         // The list this card is on (unset in the combined view when it is on several)
         wantsListId: item.wantsListId,
+        // Buy lists: what the owner will pay, and today's dollar amount
+        offer: item.offer ?? null,
+        offerPrice: item.offerPrice ?? null,
         cardId: item.card_unique_id,
         name: item.name,
         pitch: item.pitch,

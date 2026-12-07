@@ -38,6 +38,8 @@ export interface WantsListTab {
   id: string;
   name: string;
   isDefault: boolean;
+  /** 'buylist' = cards the owner will pay for (each can carry a price). Omitted = a wants list. */
+  kind?: 'wants' | 'buylist';
   /** Distinct cards on the list. */
   itemCount: number;
   visibility: WantsListVisibility;
@@ -180,6 +182,11 @@ export function WantsListSwitcher({
                   />
                 )}
                 <span>{list.name}</span>
+                {list.kind === 'buylist' && (
+                  <span className="rounded border border-gray-400 dark:border-gray-500 px-1 text-sm text-gray-700 dark:text-gray-300">
+                    Buy list
+                  </span>
+                )}
                 <span className="text-sm text-gray-600 dark:text-gray-300 tabular-nums">{list.itemCount}</span>
               </button>
             );
@@ -252,11 +259,11 @@ export function WantsListSwitcher({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={submitName}>
             <DialogHeader>
-              <DialogTitle>{nameDialog === "rename" ? "Rename list" : "New wants list"}</DialogTitle>
+              <DialogTitle>{nameDialog === "rename" ? "Rename list" : "New list"}</DialogTitle>
               <DialogDescription>
                 {nameDialog === "rename"
                   ? "Links you have shared for this list keep working."
-                  : "Keep a separate list for a deck, a cube, or cards you plan to buy."}
+                  : "Keep a separate list for a deck or a cube, or a buy list with the prices you pay."}
               </DialogDescription>
             </DialogHeader>
             <div className="py-4 space-y-2">
@@ -273,24 +280,25 @@ export function WantsListSwitcher({
                 <RadioGroup
                   value={preset}
                   onValueChange={(value) => setPreset(value as WantsListPresetKey)}
-                  aria-label="Who can see this list"
+                  aria-label="Kind of list"
                   className="pt-2 space-y-2"
                 >
                   <div className="flex items-start gap-2">
                     <RadioGroupItem value="public" id="wants-preset-public" className="mt-1" />
                     <Label htmlFor="wants-preset-public" className="text-base font-normal cursor-pointer">
-                      Public
+                      Wants list
                       <span className="block text-sm text-gray-600 dark:text-gray-300">
-                        Anyone can see it, and it counts for trade matching.
+                        Cards you want to trade for. Public, and it counts for trade matching and who-wants.
                       </span>
                     </Label>
                   </div>
                   <div className="flex items-start gap-2">
-                    <RadioGroupItem value="privateBuyList" id="wants-preset-private" className="mt-1" />
-                    <Label htmlFor="wants-preset-private" className="text-base font-normal cursor-pointer">
-                      Private buy list
+                    <RadioGroupItem value="buyList" id="wants-preset-buylist" className="mt-1" />
+                    <Label htmlFor="wants-preset-buylist" className="text-base font-normal cursor-pointer">
+                      Buy list
                       <span className="block text-sm text-gray-600 dark:text-gray-300">
-                        Only you can see it. You can change this later in the list&apos;s settings.
+                        Cards you will pay for, each with your price. Public, but kept out of trade matching and
+                        who-wants.
                       </span>
                     </Label>
                   </div>
@@ -320,6 +328,7 @@ export function WantsListSwitcher({
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
           listName={active.name}
+          kind={active.kind}
           visibility={active.visibility}
           onSave={(visibility) => onSaveSettings(active, visibility)}
         />

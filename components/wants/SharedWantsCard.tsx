@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { RarityIcon } from '@/components/shared/RarityIcon';
 import FoilCardImage from '@/components/shared/FoilCardImage';
 import { getFoilingInfo, getColorDot, renderPriceLine, renderPurchaseLink } from './utils';
+import { OfferLine } from './OfferControl';
 
 interface SharedWantsCardProps {
   card: any;
@@ -110,6 +111,7 @@ export default function SharedWantsCard({
         </div>
 
         <div className="space-y-1">
+          <OfferLine offer={card.offer} tcgLow={printingDetails?.tcg_low} />
           {windowWidth < 640 ? (
             <>
               {renderPriceLine(printingDetails?.tcg_low, 'Low', card.quantity, true)}

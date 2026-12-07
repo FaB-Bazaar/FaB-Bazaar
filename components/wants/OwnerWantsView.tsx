@@ -22,6 +22,7 @@ import { WantsHeader } from "@/components/wants/WantsHeader";
 import { WantsFilterSidebar } from "@/components/wants/WantsFilterSidebar";
 import { WantsListSwitcher, type WantsListTab, type WantsListPresetKey } from "@/components/wants/WantsListSwitcher";
 import { WANTS_LIST_PRESETS, wantsListShareNotice, type WantsListVisibility } from "@/lib/wants/list-visibility";
+import type { WantOffer } from "@/lib/wants/offer-price";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { pickActiveList, wantsPageHref, wantsListShareHref } from "@/lib/wants/active-list";
@@ -300,6 +301,14 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
       console.error('Failed to update priority:', err);
       setCards(originalCards);
     }
+  };
+
+  // Buy lists: set or clear what the owner will pay for a card
+  const handleOfferChange = async (id: string, offer: WantOffer | null): Promise<string | null> => {
+    const result = await wantsClient.updateWantsItem(id, { offer }, activeListId ?? undefined);
+    if (!result.success) return result.error || 'Could not save the price';
+    setCards(prev => prev.map(card => (card.id === id ? { ...card, offer } : card)));
+    return null;
   };
 
   const handleRemove = async (id: string) => {
@@ -814,6 +823,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
                       onRemove={handleRemove}
                       onPrintingSwap={handlePrintingSwap}
                       onAcquireToggle={handleAcquireToggle}
+                      onOfferChange={activeList?.kind === 'buylist' ? handleOfferChange : undefined}
                       isSelected={selectedForAcquire.some(c => c.id === card.id)}
                       selectedQty={selectedForAcquire.find(c => c.id === card.id)?.quantity || 1}
                     />

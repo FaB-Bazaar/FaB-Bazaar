@@ -43,7 +43,8 @@ import type {
 } from '@/lib/services/contracts/IWantsService';
 import type { AsyncResult, PaginationOptions } from '@/lib/services/contracts/common';
 import { wantsRollup, priorityRank, priorityRankSql } from './wants-rollup';
-import { wantsListOpenToSql } from './wants-list-visibility-sql';
+import { wantsListOpenToSql, wantsListInCombinedSql } from './wants-list-visibility-sql';
+import { computeOfferPrice, normalizeOffer, offerFromColumns, offerToColumns, type WantOffer } from '@/lib/wants/offer-price';
 import { canAccessWantsList, normalizeWantsListVisibility, type WantsListPurpose } from '@/lib/wants/list-visibility';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -52,12 +53,37 @@ export class PostgresWantsService implements IWantsService {
    * Condition on `wants_items`: the row sits on a list that `viewerId` may use
    * for `purpose`. Undefined for the owner (every list counts).
    */
-  private listsOpenTo(ownerId: string, viewerId: string | undefined, purpose: WantsListPurpose = 'view') {
+  private listsOpenTo(
+    ownerId: string,
+    viewerId: string | undefined,
+    purpose: WantsListPurpose = 'view',
+    /** True for a read ACROSS the owner's lists (counts, totals): a buy list is never part of that for others. */
+    combined = false
+  ) {
     if (viewerId && viewerId === ownerId) return undefined;
     return inArray(
       wantsItems.wantsListId,
-      db.select({ id: wantsLists.id }).from(wantsLists).where(wantsListOpenToSql(purpose))
+      db
+        .select({ id: wantsLists.id })
+        .from(wantsLists)
+        .where(combined ? wantsListInCombinedSql(purpose) : wantsListOpenToSql(purpose))
     );
+  }
+
+  /**
+   * The stored columns for an offer sent with a request. Offers belong to buy
+   * lists only; anything else is refused.
+   */
+  private offerColumns(
+    offer: unknown,
+    listKind: string
+  ): { ok: true; columns: { maxPrice: number | null; pricePercent: number | null } } | { ok: false; error: string } {
+    const normalized = normalizeOffer(offer);
+    if (!normalized.ok) return normalized;
+    if (normalized.offer && listKind !== 'buylist') {
+      return { ok: false, error: 'A price can only be set on a card that is on a buy list' };
+    }
+    return { ok: true, columns: offerToColumns(normalized.offer) };
   }
 
   /**
@@ -130,6 +156,14 @@ export class PostgresWantsService implements IWantsService {
         : await this.ensureDefaultList(userId);
       if (!list) return { success: false, error: 'Wants list not found or access denied' };
 
+      // An offer (buy lists only) — applied to a new card, or replacing an existing card's
+      let offerColumns: { maxPrice: number | null; pricePercent: number | null } | undefined;
+      if (data.offer !== undefined) {
+        const offer = this.offerColumns(data.offer, list.kind);
+        if (!offer.ok) return { success: false, error: offer.error };
+        offerColumns = offer.columns;
+      }
+
       const existingId = await this.resolveWantRowId(userId, data.printingId, list.id);
 
       if (existingId) {
@@ -138,6 +172,7 @@ export class PostgresWantsService implements IWantsService {
           .update(wantsItems)
           .set({
             quantity: sql`${wantsItems.quantity} + ${data.quantity || 1}`,
+            ...(offerColumns ?? {}),
             updatedAt: new Date(),
           })
           .where(eq(wantsItems.id, existingId))
@@ -167,6 +202,7 @@ export class PostgresWantsService implements IWantsService {
           quantity: data.quantity || 1,
           priority: data.priority || 'medium',
           notes: data.notes || '',
+          ...(offerColumns ?? {}),
           addedAt: new Date(),
           updatedAt: new Date(),
         })
@@ -207,10 +243,26 @@ export class PostgresWantsService implements IWantsService {
         return { success: false, error: 'Item not found after update' };
       }
 
+      // `offer` is not a column: it becomes max_price / price_percent, and is
+      // only allowed when the card's list is a buy list.
+      const { offer, ...fields } = updates;
+      let offerColumns: { maxPrice: number | null; pricePercent: number | null } | undefined;
+      if (offer !== undefined) {
+        const [row] = await db
+          .select({ kind: wantsLists.kind })
+          .from(wantsItems)
+          .innerJoin(wantsLists, eq(wantsLists.id, wantsItems.wantsListId))
+          .where(eq(wantsItems.id, rowId));
+        const result = this.offerColumns(offer, row?.kind ?? 'wants');
+        if (!result.ok) return { success: false, error: result.error };
+        offerColumns = result.columns;
+      }
+
       await db
         .update(wantsItems)
         .set({
-          ...updates,
+          ...fields,
+          ...(offerColumns ?? {}),
           updatedAt: new Date(),
         })
         .where(eq(wantsItems.id, rowId));
@@ -584,7 +636,7 @@ export class PostgresWantsService implements IWantsService {
         // A printing on several lists is one want
         .select({ count: sql<number>`count(DISTINCT ${wantsItems.printingId})::int` })
         .from(wantsItems)
-        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId)));
+        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId, 'view', true)));
 
       return { success: true, data: result?.count || 0 };
     } catch (error) {
@@ -603,7 +655,7 @@ export class PostgresWantsService implements IWantsService {
       const [result] = await db
         .select({ total: sql<number>`sum(${wantsItems.quantity})::int` })
         .from(wantsItems)
-        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId)));
+        .where(and(eq(wantsItems.userId, userId), this.listsOpenTo(userId, viewerId, 'view', true)));
 
       return { success: true, data: result?.total || 0 };
     } catch (error) {
@@ -1062,6 +1114,7 @@ export class PostgresWantsService implements IWantsService {
       slug: list.slug,
       description: list.description || undefined,
       isDefault: list.isDefault,
+      kind: list.kind === 'buylist' ? 'buylist' : 'wants',
       visibility: {
         level: (list.visibilityLevel === 'friends' ? 'private' : list.visibilityLevel) as WantsListDTO['visibility']['level'],
         allowInMatching: list.allowInMatching,
@@ -1139,6 +1192,11 @@ export class PostgresWantsService implements IWantsService {
       const visibility = this.visibilityColumns(data.visibility);
       if (!visibility.ok) return { success: false, error: visibility.error };
 
+      const kind = data.kind ?? 'wants';
+      if (kind !== 'wants' && kind !== 'buylist') {
+        return { success: false, error: 'A list is either a wants list or a buy list' };
+      }
+
       await this.ensureDefaultList(userId);
 
       const taken = await db.select({ slug: wantsLists.slug }).from(wantsLists).where(eq(wantsLists.userId, userId));
@@ -1153,6 +1211,7 @@ export class PostgresWantsService implements IWantsService {
           userId,
           name,
           slug,
+          kind,
           description: data.description?.trim() || null,
           ...visibility.columns,
           ...(data.hideValue !== undefined ? { hideValue: data.hideValue } : {}),
@@ -1261,7 +1320,12 @@ export class PostgresWantsService implements IWantsService {
           } else {
             await tx
               .update(wantsItems)
-              .set({ wantsListId: toListId, updatedAt: new Date() })
+              .set({
+                wantsListId: toListId,
+                // An offer only means something on a buy list
+                ...(to.kind === 'buylist' ? {} : { maxPrice: null, pricePercent: null }),
+                updatedAt: new Date(),
+              })
               .where(eq(wantsItems.id, source.id));
           }
         }
@@ -1272,6 +1336,15 @@ export class PostgresWantsService implements IWantsService {
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Failed to move wants items' };
     }
+  }
+
+  /** `offer` and today's `offerPrice` (a percent offer worked out from tcg_low) for a row. */
+  private offerFields(row: { maxPrice?: number | null; pricePercent?: number | null; tcgLow?: number | null }): {
+    offer: WantOffer | null;
+    offerPrice: number | null;
+  } {
+    const offer = offerFromColumns(row);
+    return { offer, offerPrice: computeOfferPrice(offer, row.tcgLow) };
   }
 
   /**
@@ -1290,6 +1363,8 @@ export class PostgresWantsService implements IWantsService {
       notes: wants.notes,
       addedAt: wants.addedAt,
       updatedAt: wants.updatedAt,
+      // The offer lives on a list's own row; the cross-list rollup has none
+      ...(wants === wantsItems ? { maxPrice: wantsItems.maxPrice, pricePercent: wantsItems.pricePercent } : {}),
       // Printing fields via JOIN
       set: printings.set,
       edition: printings.edition,
@@ -1331,6 +1406,7 @@ export class PostgresWantsService implements IWantsService {
       _id: row.id,
       userId: row.userId,
       wantsListId: row.wantsListId ?? undefined,
+      ...this.offerFields(row),
       printingId: row.printingId,
       card_unique_id: row.cardUniqueId,
       quantity: row.quantity,

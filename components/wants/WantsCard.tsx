@@ -13,6 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSession } from 'next-auth/react';
 import { wantsClient } from '@/lib/client';
 import { getFoilingInfo, getColorDot, renderPriceLine, renderPurchaseLink } from './utils';
+import { OfferControl } from './OfferControl';
+import type { WantOffer } from '@/lib/wants/offer-price';
 
 
 interface WantsCardProps {
@@ -23,6 +25,8 @@ interface WantsCardProps {
     priority: string;
     /** The wants list this card is on (set when the page shows one list). */
     wantsListId?: string;
+    /** Buy lists: what the owner will pay. */
+    offer?: WantOffer | null;
     printingId?: string;
     defaultPrintingId?: string;
     printingDetails: {
@@ -52,6 +56,8 @@ interface WantsCardProps {
   isSelected?: boolean;
   /** Quantity currently selected for acquisition (shown in the tile overlay) */
   selectedQty?: number;
+  /** Buy lists only: set or clear the card's price. Omitted = no price control. */
+  onOfferChange?: (id: string, offer: WantOffer | null) => Promise<string | null>;
 }
 
 const WantsCard: React.FC<WantsCardProps> = ({
@@ -62,7 +68,8 @@ const WantsCard: React.FC<WantsCardProps> = ({
   onPrintingSwap,
   onAcquireToggle,
   isSelected = false,
-  selectedQty
+  selectedQty,
+  onOfferChange
 }) => {
   const { printingDetails } = card;
   const [isPrintingSwapOpen, setIsPrintingSwapOpen] = useState(false);
@@ -149,6 +156,14 @@ const WantsCard: React.FC<WantsCardProps> = ({
             {renderPriceLine(printingDetails?.tcg_low, "Low", card.quantity, true)}
             {renderPurchaseLink(printingDetails?.tcgplayer_url, "WantsPurchaseLink")}
           </div>
+          {onOfferChange && (
+            <OfferControl
+              cardName={card.name}
+              offer={card.offer}
+              tcgLow={printingDetails?.tcg_low}
+              onChange={(offer) => onOfferChange(card.id, offer)}
+            />
+          )}
           <div className="flex items-center gap-2">
             <RarityIcon rarityCode={printingDetails?.rarity} size="sm" />
             <Tooltip>
@@ -257,6 +272,10 @@ const WantsCard: React.FC<WantsCardProps> = ({
             card.priority as 'high' | 'medium' | 'low',
             card.wantsListId
           );
+          // A buy-list price stays with the card through the swap
+          if (addResult.success && card.offer) {
+            await wantsClient.updateWantsItem(newPrinting.printing_id, { offer: card.offer }, card.wantsListId);
+          }
           return { success: addResult.success, error: addResult.success ? undefined : addResult.error };
         }}
         onSwapComplete={(newPrinting) => {

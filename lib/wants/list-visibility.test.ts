@@ -13,6 +13,7 @@ import {
   WANTS_LIST_PRESETS,
   wantsListShareNotice,
   describeWantsListVisibility,
+  inCombinedWants,
   type WantsListPurpose,
 } from './list-visibility';
 
@@ -88,17 +89,12 @@ describe('normalizeWantsListVisibility', () => {
 describe('WANTS_LIST_PRESETS', () => {
   it('"public" is fully open', () => {
     expect(WANTS_LIST_PRESETS.public).toEqual({
+      kind: 'wants',
       visibility: { level: 'public', ...ALL_ON },
       hideValue: false,
     });
   });
 
-  it('"privateBuyList" is hidden from everyone, with its value hidden too', () => {
-    const preset = WANTS_LIST_PRESETS.privateBuyList;
-    expect(preset.hideValue).toBe(true);
-    const asList = { userId: OWNER, visibility: preset.visibility };
-    for (const purpose of PURPOSES) expect(canAccessWantsList(asList, purpose, OTHER)).toBe(false);
-  });
 });
 
 describe('wantsListShareNotice (owner copies the link of a list)', () => {
@@ -121,5 +117,61 @@ describe('describeWantsListVisibility (the one-line summary shown in settings)',
     expect(describeWantsListVisibility('public')).toMatch(/anyone/i);
     expect(describeWantsListVisibility('unlisted')).toMatch(/link/i);
     expect(describeWantsListVisibility('private')).toMatch(/only you/i);
+  });
+});
+
+describe('buy lists (a list of kind "buylist")', () => {
+  const buyList = (level = 'public') => ({ ...list(level), kind: 'buylist' });
+
+  it('can be opened at its own address like any public or unlisted list', () => {
+    expect(canAccessWantsList(buyList('public'), 'view', OTHER)).toBe(true);
+    expect(canAccessWantsList(buyList('unlisted'), 'view', OTHER)).toBe(true);
+    expect(canAccessWantsList(buyList('private'), 'view', OTHER)).toBe(false);
+  });
+
+  it('never counts for who-wants, trade matching or Discord, even public with every switch on', () => {
+    for (const purpose of ['whoWants', 'matching', 'discord'] as const) {
+      expect(canAccessWantsList(buyList('public'), purpose, OTHER)).toBe(false);
+    }
+  });
+
+  it('still counts for its owner', () => {
+    for (const purpose of PURPOSES) expect(canAccessWantsList(buyList('public'), purpose, OWNER)).toBe(true);
+  });
+
+  it('is left out of the owner\'s combined wants as other people see them', () => {
+    expect(inCombinedWants(buyList('public'), OTHER)).toBe(false);
+    expect(inCombinedWants(list('public'), OTHER)).toBe(true);
+    expect(inCombinedWants(list('private'), OTHER)).toBe(false);
+    // the owner's own combined view has everything
+    expect(inCombinedWants(buyList('public'), OWNER)).toBe(true);
+    expect(inCombinedWants(list('private'), OWNER)).toBe(true);
+  });
+});
+
+describe('WANTS_LIST_PRESETS.buyList', () => {
+  it('is a public list of kind "buylist"', () => {
+    expect(WANTS_LIST_PRESETS.buyList.kind).toBe('buylist');
+    expect(WANTS_LIST_PRESETS.buyList.visibility.level).toBe('public');
+  });
+
+  it('leaves the default preset a plain public wants list', () => {
+    expect(WANTS_LIST_PRESETS.public.kind).toBe('wants');
+  });
+});
+
+describe('describeWantsListVisibility for a buy list', () => {
+  it('never says a buy list counts for matching or who-wants', () => {
+    for (const level of ['public', 'unlisted', 'private'] as const) {
+      const text = describeWantsListVisibility(level, 'buylist');
+      expect(text).not.toMatch(/counts for/i);
+      expect(text).not.toMatch(/who wants/i);
+    }
+    expect(describeWantsListVisibility('public', 'buylist')).toMatch(/Anyone can see/);
+    expect(describeWantsListVisibility('private', 'buylist')).toMatch(/Only you/);
+  });
+
+  it('keeps the wants-list wording when no kind is given', () => {
+    expect(describeWantsListVisibility('public')).toMatch(/counts for trade matching/);
   });
 });

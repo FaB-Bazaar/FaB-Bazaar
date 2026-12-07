@@ -7,6 +7,13 @@
  * So every use of a list by someone else needs a viewable level AND that
  * use's own flag.
  *
+ * A list is one of two KINDS. A wants list is what you are looking to trade
+ * for. A BUY list is what you will pay for (each card can carry an offer —
+ * `lib/wants/offer-price.ts`): public by default and opened at its own
+ * address, but for other people it is separate from everything "wants" — never
+ * in who-wants, trade matching, the Discord wants views, or the owner's
+ * combined wants page.
+ *
  * SQL twin: `lib/services/postgres/wants/wants-list-visibility-sql.ts` —
  * change both together.
  */
@@ -24,8 +31,12 @@ export interface WantsListVisibility {
   allowDiscordCommands: boolean;
 }
 
+export type WantsListKind = 'wants' | 'buylist';
+
 export interface WantsListVisibilityInput {
   userId?: string;
+  /** Omitted = a wants list. */
+  kind?: string | null;
   visibility?: {
     level?: string | null;
     allowInMatching?: boolean;
@@ -37,10 +48,10 @@ export interface WantsListVisibilityInput {
 /**
  * May `viewerId` use this wants list for `purpose`? The owner always may.
  *
- * - view:     public or unlisted
- * - whoWants: viewable AND allowWhoWants
- * - matching: viewable AND allowInMatching
- * - discord:  viewable AND allowDiscordCommands
+ * - view:     public or unlisted (a buy list too — at its own address)
+ * - whoWants: viewable AND allowWhoWants     — never a buy list
+ * - matching: viewable AND allowInMatching   — never a buy list
+ * - discord:  viewable AND allowDiscordCommands — never a buy list
  */
 export function canAccessWantsList(
   list: WantsListVisibilityInput,
@@ -49,10 +60,11 @@ export function canAccessWantsList(
 ): boolean {
   if (viewerId && list.userId && viewerId === list.userId) return true;
   if (!isViewableLevel(list.visibility?.level)) return false;
+  if (purpose === 'view') return true;
+  // Everything else is a "wants" use, which a buy list is kept out of.
+  if (list.kind === 'buylist') return false;
 
   switch (purpose) {
-    case 'view':
-      return true;
     case 'whoWants':
       return list.visibility?.allowWhoWants === true;
     case 'matching':
@@ -60,6 +72,17 @@ export function canAccessWantsList(
     case 'discord':
       return list.visibility?.allowDiscordCommands === true;
   }
+}
+
+/**
+ * Is this list part of its owner's COMBINED wants as `viewerId` sees them
+ * (the "/wants/<user>" page, link previews, the profile count)? The owner's
+ * own combined view has everything; for anyone else only viewable WANTS lists
+ * — a buy list is only ever seen at its own address.
+ */
+export function inCombinedWants(list: WantsListVisibilityInput, viewerId?: string | null): boolean {
+  if (viewerId && list.userId && viewerId === list.userId) return true;
+  return list.kind !== 'buylist' && isViewableLevel(list.visibility?.level);
 }
 
 const LEVELS: readonly string[] = ['public', 'unlisted', 'private'];
@@ -86,18 +109,22 @@ export function normalizeWantsListVisibility(
   return { ok: true, value };
 }
 
-/** Starting points offered when a list is created; "custom" is any other mix. */
+/** How a new list starts out; anything else is changed in its settings afterwards. */
 export const WANTS_LIST_PRESETS: Record<
-  'public' | 'privateBuyList',
-  { visibility: WantsListVisibility; hideValue: boolean }
+  'public' | 'buyList',
+  { kind: WantsListKind; visibility: WantsListVisibility; hideValue: boolean }
 > = {
+  /** A wants list: public, and used for trade matching and who-wants. */
   public: {
+    kind: 'wants',
     visibility: { level: 'public', allowInMatching: true, allowWhoWants: true, allowDiscordCommands: true },
     hideValue: false,
   },
-  privateBuyList: {
-    visibility: { level: 'private', allowInMatching: false, allowWhoWants: false, allowDiscordCommands: false },
-    hideValue: true,
+  /** A buy list: public, with a price on each card, kept out of everything "wants". */
+  buyList: {
+    kind: 'buylist',
+    visibility: { level: 'public', allowInMatching: true, allowWhoWants: true, allowDiscordCommands: true },
+    hideValue: false,
   },
 };
 
@@ -119,7 +146,17 @@ export function wantsListShareNotice(
 }
 
 /** One plain line per level, for the settings dialog. */
-export function describeWantsListVisibility(level: WantsListVisibilityLevel): string {
+export function describeWantsListVisibility(level: WantsListVisibilityLevel, kind: WantsListKind = 'wants'): string {
+  if (kind === 'buylist') {
+    switch (level) {
+      case 'public':
+        return 'Anyone can see this buy list and your prices.';
+      case 'unlisted':
+        return 'Only people with the link can open this buy list.';
+      case 'private':
+        return 'Only you can see this buy list.';
+    }
+  }
   switch (level) {
     case 'public':
       return 'Anyone can see this list, and it counts for trade matching and "who wants".';

@@ -43,6 +43,9 @@ export async function PATCH(
         quantity: data.quantity,
         priority: data.priority,
         notes: data.notes,
+        // Buy lists: the offer (fixed or % of TCG low); null clears it. Only
+        // passed when the request mentions it, so other edits leave it alone.
+        ...("offer" in data ? { offer: data.offer } : {}),
         value: data.value,
         set: data.set,
         rarity: data.rarity,
@@ -56,7 +59,9 @@ export async function PATCH(
     );
 
     if (!result.success) {
-      const status = result.error === "Wants item not found" ? 404 : 500;
+      // A refused offer (bad number, or the card is not on a buy list) is the caller's mistake
+      const refusedOffer = "offer" in data && /offer|buy list|TCG Low/i.test(result.error || "");
+      const status = result.error === "Wants item not found" ? 404 : refusedOffer ? 400 : 500;
       return NextResponse.json(
         { success: false, error: result.error },
         { status }
@@ -78,7 +83,9 @@ export async function PATCH(
         quantity: item.quantity,
         priority: item.priority,
         notes: item.notes,
-        value: item.tcg_market,
+        value: item.tcg_low ?? item.tcg_market, // tcg_low is THE price
+        offer: item.offer ?? null,
+        offerPrice: item.offerPrice ?? null,
         _id: item._id,
       },
     });

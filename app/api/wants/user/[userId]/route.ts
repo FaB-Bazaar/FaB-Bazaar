@@ -90,6 +90,9 @@ export async function GET(
       return {
         id: item.printingId,
         _id: item._id,
+        // Buy lists: what the owner will pay, and today's dollar amount
+        offer: item.offer ?? null,
+        offerPrice: item.offerPrice ?? null,
         name: item.name,
         quantity: item.quantity || 1,
         priority: item.priority || "medium",

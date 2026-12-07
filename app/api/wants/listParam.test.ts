@@ -153,6 +153,61 @@ describe('PATCH / DELETE /api/wants/[id]', () => {
   });
 });
 
+describe('offers on buy-list cards', () => {
+  const params = { params: Promise.resolve({ id: 'p1' }) };
+
+  it('PATCH passes a new offer to the service', async () => {
+    await itemPATCH(req('/api/wants/p1', 'PATCH', { offer: { mode: 'percent', value: 80 }, wantsListId: 'l1' }), params);
+    expect(svc.updateWantsItem).toHaveBeenCalledWith('u1', 'p1', expect.objectContaining({ offer: { mode: 'percent', value: 80 } }), 'l1');
+  });
+
+  it('PATCH passes null to clear the offer', async () => {
+    await itemPATCH(req('/api/wants/p1', 'PATCH', { offer: null, wantsListId: 'l1' }), params);
+    expect(svc.updateWantsItem.mock.calls[0][2]).toHaveProperty('offer', null);
+  });
+
+  it('PATCH leaves the offer alone when the request does not mention it', async () => {
+    await itemPATCH(req('/api/wants/p1', 'PATCH', { quantity: 2 }), params);
+    expect(svc.updateWantsItem.mock.calls[0][2]).not.toHaveProperty('offer');
+  });
+
+  it('PATCH 400s when the service refuses the offer', async () => {
+    svc.updateWantsItem.mockResolvedValue({ success: false, error: 'A price can only be set on a card that is on a buy list' } as any);
+    const res = await itemPATCH(req('/api/wants/p1', 'PATCH', { offer: { mode: 'fixed', value: 5 } }), params);
+    expect(res.status).toBe(400);
+  });
+
+  it('the owner\'s cards carry their offer and today\'s price', async () => {
+    svc.getUserWants.mockResolvedValue({
+      success: true,
+      data: {
+        items: [{ printingId: 'p1', wantsListId: 'l1', quantity: 1, addedAt: new Date(), offer: { mode: 'percent', value: 80 }, offerPrice: 8 }],
+        total: 1, page: 1, pages: 1,
+      },
+    } as any);
+    vi.mocked(userService.getBasicInfo).mockResolvedValue({ success: true, data: { _id: 'u1', username: 'o' } } as any);
+
+    const json = await (await wantsGET(req('/api/wants?listId=l1'))).json();
+
+    expect(json.wantsList.cards[0]).toMatchObject({ offer: { mode: 'percent', value: 80 }, offerPrice: 8 });
+  });
+
+  it('a visitor\'s view of a buy list carries each card\'s offer and today\'s price', async () => {
+    svc.getUserWants.mockResolvedValue({
+      success: true,
+      data: {
+        items: [{ printingId: 'p1', wantsListId: 'l1', quantity: 1, addedAt: new Date(), offer: { mode: 'fixed', value: 7.5 }, offerPrice: 7.5 }],
+        total: 1, page: 1, pages: 1,
+      },
+    } as any);
+    vi.mocked(userService.getBasicInfo).mockResolvedValue({ success: true, data: { _id: 'owner', username: 'o' } } as any);
+
+    const json = await (await sharedGET(req('/api/wants/user/owner?listId=l1'), { params: Promise.resolve({ userId: 'owner' }) })).json();
+
+    expect(json.wantsList.cards[0]).toMatchObject({ offer: { mode: 'fixed', value: 7.5 }, offerPrice: 7.5 });
+  });
+});
+
 describe('POST /api/wants/acquire', () => {
   it('passes each card\'s list, falling back to the list in the body', async () => {
     await acquirePOST(req('/api/wants/acquire', 'POST', {

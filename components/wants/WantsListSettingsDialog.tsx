@@ -24,6 +24,8 @@ interface WantsListSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   listName: string;
+  /** A buy list has no per-use switches: it is never used for matching or who-wants. */
+  kind?: 'wants' | 'buylist';
   visibility: WantsListVisibility;
   /** Resolve with an error message to keep the dialog open, or null on success. */
   onSave: (visibility: WantsListVisibility) => Promise<string | null>;
@@ -49,6 +51,7 @@ export function WantsListSettingsDialog({
   open,
   onOpenChange,
   listName,
+  kind,
   visibility,
   onSave,
 }: WantsListSettingsDialogProps) {
@@ -103,9 +106,15 @@ export function WantsListSettingsDialog({
                 </div>
               ))}
             </RadioGroup>
-            <p className="text-sm text-gray-600 dark:text-gray-300">{describeWantsListVisibility(draft.level)}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{describeWantsListVisibility(draft.level, kind)}</p>
           </div>
 
+          {kind === "buylist" ? (
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Buy lists are not used for trade matching or who-wants. People see this list, and the price on each
+              card, when they open its link.
+            </p>
+          ) : (
           <div className="space-y-3">
             <Label className="text-base">Use this list for</Label>
             {USES.map(({ key, label, help }) => (
@@ -134,6 +143,7 @@ export function WantsListSettingsDialog({
               </p>
             )}
           </div>
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-red-700 dark:text-red-400">

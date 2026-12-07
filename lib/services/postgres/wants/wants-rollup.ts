@@ -18,7 +18,7 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
 import { wantsItems, wantsLists } from '@/lib/postgres/schema';
 import type { WantsListPurpose } from '@/lib/wants/list-visibility';
-import { wantsListOpenToSql } from './wants-list-visibility-sql';
+import { wantsListInCombinedSql } from './wants-list-visibility-sql';
 
 /** Every value of the `priority` database type. `urgent` is defined but unused. */
 export type WantPriority = 'urgent' | 'high' | 'medium' | 'low';
@@ -44,7 +44,8 @@ export function priorityRankSql(column: unknown): SQL<number> {
 // `openTo` is WHO the wants are being shown to:
 //   - omitted: the owner's own view — every list counts
 //   - a purpose: someone else, for that use — only the lists open to it count
-//     (a private list counts only for its owner)
+//     (a private list counts only for its owner; a buy list never does — the
+//     rollup is the COMBINED view, and a buy list is only read at its address)
 // Pass it whenever the rows can belong to a user other than the caller.
 export function wantsRollup(options: { alias?: string; openTo?: WantsListPurpose } = {}) {
   const { alias = 'wants_rollup', openTo } = options;
@@ -64,7 +65,7 @@ export function wantsRollup(options: { alias?: string; openTo?: WantsListPurpose
     .innerJoin(
       wantsLists,
       openTo
-        ? and(eq(wantsLists.id, wantsItems.wantsListId), wantsListOpenToSql(openTo))
+        ? and(eq(wantsLists.id, wantsItems.wantsListId), wantsListInCombinedSql(openTo))
         : eq(wantsLists.id, wantsItems.wantsListId)
     )
     .groupBy(wantsItems.userId, wantsItems.printingId)

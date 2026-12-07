@@ -1,6 +1,7 @@
 // /api/wants/lists — the signed-in user's wants lists.
 //   GET  ?includeArchived=true   list (Main first, with card counts)
-//   POST { name, description?, visibility?, hideValue? }  create
+//   POST { name, description?, kind?, visibility?, hideValue? }  create
+//        kind: 'wants' (default) or 'buylist' — set once, here
 import { NextRequest, NextResponse } from 'next/server';
 import { wantsService } from '@/lib/services';
 import { listFailure, readJson, readVisibility, requireUser } from './_shared';
@@ -29,9 +30,14 @@ export async function POST(request: NextRequest) {
   const visibility = readVisibility(body);
   if (!visibility.ok) return visibility.response;
 
+  if (body.kind !== undefined && body.kind !== 'wants' && body.kind !== 'buylist') {
+    return NextResponse.json({ success: false, error: 'A list is either a wants list or a buy list' }, { status: 400 });
+  }
+
   const result = await wantsService.createWantsList(user.userId, {
     name: body.name,
     description: typeof body.description === 'string' ? body.description : undefined,
+    ...(body.kind === 'buylist' ? { kind: 'buylist' as const } : {}),
     ...(visibility.value ? { visibility: visibility.value } : {}),
     ...(typeof body.hideValue === 'boolean' ? { hideValue: body.hideValue } : {}),
   });
