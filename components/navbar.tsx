@@ -64,6 +64,7 @@ import { FoilEffectsToggle } from '@/components/FoilEffectsToggle'
 import MobileSearch from '@/components/search/MobileSearch'
 import MobileTabBar from '@/components/navbar/MobileTabBar'
 import { wantsPageHref } from '@/lib/wants/active-list'
+import { navWantsLists } from '@/lib/wants/nav-lists'
 import { requestNewWantsList, WANTS_LISTS_UPDATED_EVENT } from '@/lib/wants/new-list-request'
 import { profileHref, displayUsername } from '@/lib/utils/display-username'
 import { handleSignOut } from "@/app/actions/auth"
@@ -81,7 +82,9 @@ export default function Navbar() {
   const [mobileDecksExpanded, setMobileDecksExpanded] = useState(false) // DECKS-FEATURE
   const [mobileWantsExpanded, setMobileWantsExpanded] = useState(false)
   // The signed-in user's wants lists (Main first) for the Wants menu
-  const [wantsLists, setWantsLists] = useState<Array<{ id: string; name: string; isDefault: boolean; itemCount: number }>>([])
+  const [wantsLists, setWantsLists] = useState<Array<{ id: string; name: string; isDefault: boolean; itemCount: number; pinnedInNav?: boolean }>>([])
+  // Pinned lists (plus Main) once any is pinned; otherwise all of them, capped
+  const navWants = navWantsLists(wantsLists)
   const [wantsListsLoaded, setWantsListsLoaded] = useState(false)
   const [wantsListsLoading, setWantsListsLoading] = useState(false)
   const router = useRouter()
@@ -763,7 +766,7 @@ export default function Navbar() {
               <span className="text-sm text-gray-600 dark:text-gray-300">Loading lists...</span>
             </DropdownMenuItem>
           ) : (
-            wantsLists.map((list) => (
+            navWants.shown.map((list) => (
               <DropdownMenuItem key={list.id} asChild>
                 <Link
                   href={wantsPageHref(list)}
@@ -779,6 +782,15 @@ export default function Navbar() {
                 </Link>
               </DropdownMenuItem>
             ))
+          )}
+          {!wantsListsLoading && navWants.hidden > 0 && (
+            <div className="px-2 py-1.5 text-sm text-gray-600 dark:text-gray-300 leading-snug">
+              {navWants.hidden} more list{navWants.hidden === 1 ? '' : 's'} —{' '}
+              <Link href="/wants" className="text-blue-600 dark:text-blue-400 hover:underline">
+                see them all
+              </Link>
+              {navWants.usingPins ? '. Pin a list from its "…" menu to show it here.' : '.'}
+            </div>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -1277,7 +1289,7 @@ export default function Navbar() {
                       {wantsListsLoading ? (
                         <div className="px-3 py-2 text-sm text-gray-600 dark:text-gray-300">Loading...</div>
                       ) : (
-                        wantsLists.filter((list) => !list.isDefault).map((list) => (
+                        navWants.shown.filter((list) => !list.isDefault).map((list) => (
                           <Link key={list.id} href={wantsPageHref(list)} onClick={() => setIsMenuOpen(false)}>
                             <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center justify-between gap-2">
                               <span className="truncate">{list.name}</span>
@@ -1458,7 +1470,7 @@ export default function Navbar() {
        loadDecksOnDemand={loadDecksOnDemand}
        navDeckSort={navDeckSort}
        setNavDeckSort={setNavDeckSort}
-       wantsLists={wantsLists}
+       wantsLists={navWants.shown}
        loadWantsListsOnDemand={loadWantsListsOnDemand}
      />
    </>

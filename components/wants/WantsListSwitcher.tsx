@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Lock, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { Check, Lock, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2 } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { WantsListSettingsDialog } from "@/components/wants/WantsListSettingsDialog";
 import { WANTS_LIST_PRESETS, type WantsListVisibility } from "@/lib/wants/list-visibility";
@@ -41,6 +41,8 @@ export interface WantsListTab {
   /** Distinct cards on the list. */
   itemCount: number;
   visibility: WantsListVisibility;
+  /** Shown in the navbar's Wants menu (once any list is pinned, only Main and pinned lists are). */
+  pinnedInNav?: boolean;
 }
 
 /** How a new list starts out. */
@@ -55,6 +57,8 @@ interface WantsListSwitcherProps {
   onRename: (list: WantsListTab, name: string) => Promise<string | null>;
   onDelete: (list: WantsListTab) => Promise<string | null>;
   onSaveSettings: (list: WantsListTab, visibility: WantsListVisibility) => Promise<string | null>;
+  /** Pin / unpin the list in the navbar's Wants menu. Omitted = no pin option. */
+  onTogglePin?: (list: WantsListTab) => void;
   /** Bump to open the selected list's settings from outside (the share notice). */
   settingsRequest?: number;
   /** Bump to open the "New list" dialog from outside (the navbar's "New list"). */
@@ -76,6 +80,7 @@ export function WantsListSwitcher({
   onRename,
   onDelete,
   onSaveSettings,
+  onTogglePin,
   createRequest = 0,
   settingsRequest = 0,
 }: WantsListSwitcherProps) {
@@ -204,6 +209,14 @@ export function WantsListSwitcher({
                   <Settings className="mr-2 h-4 w-4" />
                   Settings
                 </DropdownMenuItem>
+                {/* Main is always in the menu, so only other lists can be pinned */}
+                {onTogglePin && !active.isDefault && (
+                  <DropdownMenuItem onSelect={() => onTogglePin(active)} className="text-base">
+                    {active.pinnedInNav
+                      ? <><PinOff className="mr-2 h-4 w-4" />Unpin from Wants menu</>
+                      : <><Pin className="mr-2 h-4 w-4" />Pin to Wants menu</>}
+                  </DropdownMenuItem>
+                )}
                 {!active.isDefault && (
                   <DropdownMenuItem
                     onSelect={() => {

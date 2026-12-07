@@ -233,6 +233,18 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
     return null;
   };
 
+  // Pin / unpin a list in the navbar's Wants menu
+  const handleTogglePin = async (list: WantsListTab) => {
+    const pinnedInNav = !list.pinnedInNav;
+    const result = await wantsClient.updateWantsList(list.id, { pinnedInNav });
+    if (!result.success) {
+      toast({ title: "Could not update the Wants menu", description: result.error, variant: "destructive" });
+      return;
+    }
+    setLists(prev => prev.map(l => (l.id === list.id ? { ...l, pinnedInNav } : l)));
+    announceListsChanged();
+  };
+
   const handleDeleteList = async (list: WantsListTab): Promise<string | null> => {
     const result = await wantsClient.deleteWantsList(list.id);
     if (!result.success) return result.error || 'Could not delete the list';
@@ -595,6 +607,7 @@ export function OwnerWantsView({ listId }: { /** Omitted = the Main list. */ lis
           onRename={handleRenameList}
           onDelete={handleDeleteList}
           onSaveSettings={handleSaveListSettings}
+          onTogglePin={handleTogglePin}
           createRequest={createRequest}
           settingsRequest={settingsRequest}
         />
