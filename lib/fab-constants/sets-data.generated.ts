@@ -135,6 +135,12 @@ export const SET_MAP = {
   "amo": "Armory Deck: Dr. Mortimer",
   "mpa": "Mastery Pack Assassin",
   "obk": "Outbreak",
+  "sat": "Silver Age Deck: Prism",
+  "sbw": "Silver Age Deck: Viserai",
+  "spw": "Smash Palace: Chorus of Steel",
+  "amg": "Armory Deck: Min",
+  "mpb": "Mastery Pack Brute",
+  "map": "Archive Pack - Part the Mistveil",
 } as const;
 
 export const SET_METADATA: Record<string, SetMetadata> = {
@@ -262,4 +268,10 @@ export const SET_METADATA: Record<string, SetMetadata> = {
   "amo": { code: "AMO", name: "Armory Deck: Dr. Mortimer", releaseDate: "2026-11-13", hasFirstEdition: false, category: "armory", tier: 4, displayOrder: 1130, unlimitedBeforeFirst: false },
   "mpa": { code: "MPA", name: "Mastery Pack Assassin", releaseDate: "2026-11-13", hasFirstEdition: false, category: "standard", tier: 2, displayOrder: 401, unlimitedBeforeFirst: false },
   "obk": { code: "OBK", name: "Outbreak", releaseDate: "2027-02-12", hasFirstEdition: false, category: "standard", tier: 1, displayOrder: 196, unlimitedBeforeFirst: false },
+  "sat": { code: "SAT", name: "Silver Age Deck: Prism", releaseDate: "2026-09-18", hasFirstEdition: false, category: "non-standard", tier: 3, displayOrder: 1131, unlimitedBeforeFirst: false },
+  "sbw": { code: "SBW", name: "Silver Age Deck: Viserai", releaseDate: "2026-09-18", hasFirstEdition: false, category: "non-standard", tier: 3, displayOrder: 1132, unlimitedBeforeFirst: false },
+  "spw": { code: "SPW", name: "Smash Palace: Chorus of Steel", releaseDate: "2026-10-30", hasFirstEdition: false, category: "non-standard", tier: 5, displayOrder: 1133, unlimitedBeforeFirst: false },
+  "amg": { code: "AMG", name: "Armory Deck: Min", releaseDate: "2027-02-05", hasFirstEdition: false, category: "armory", tier: 4, displayOrder: 1134, unlimitedBeforeFirst: false },
+  "mpb": { code: "MPB", name: "Mastery Pack Brute", releaseDate: "2027-04-02", hasFirstEdition: false, category: "standard", tier: 2, displayOrder: 1135, unlimitedBeforeFirst: false },
+  "map": { code: "MAP", name: "Archive Pack - Part the Mistveil", releaseDate: "", hasFirstEdition: false, category: "non-standard", tier: 5, displayOrder: 1136, unlimitedBeforeFirst: false },
 };
