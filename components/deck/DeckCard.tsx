@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import TalisharToggle from "@/components/deck/TalisharToggle";
+import { SendToAppMark, SendToAppSwitch, type SendToApp } from "@/components/deck/SendToAppSwitch";
 
 interface DeckPrinting {
   _id?: string;
@@ -89,6 +90,11 @@ interface DeckCardProps {
   onView: () => void;
   onToggleTalishar?: (deckId: string, value: boolean) => void;
   onTogglePin?: (deckId: string, value: boolean) => void;
+  /** Connected apps this deck can be sent to (partner game clients such as Cintari); one switch each. */
+  sendToApps?: SendToApp[];
+  /** Client ids of the apps this deck is sent to. */
+  sentTo?: string[];
+  onToggleSendTo?: (deckId: string, clientId: string, value: boolean) => void;
   onChangeVisibility?: (deckId: string, value: 'private' | 'unlisted' | 'public') => void;
   onSettings?: () => void;
   /** When provided, the folder chip becomes a button that filters the list by that folder. */
@@ -104,6 +110,9 @@ export default function DeckCard({
   onView,
   onToggleTalishar,
   onTogglePin,
+  sendToApps,
+  sentTo,
+  onToggleSendTo,
   onChangeVisibility,
   onSettings,
   onFolderClick,
@@ -423,6 +432,32 @@ export default function DeckCard({
             <span>{formatDate(deck.updatedAt)}</span>
           </div>
         </div>
+
+        {/* Connected game clients (e.g. Cintari): send this deck to each, or not */}
+        {onToggleSendTo && sendToApps && sendToApps.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {sendToApps.map(app => (
+              <li key={app.client_id} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                <SendToAppSwitch
+                  app={app}
+                  checked={sentTo?.includes(app.client_id) ?? false}
+                  onChange={(val) => onToggleSendTo(deck.publicId ?? deck._id, app.client_id, val)}
+                />
+                <SendToAppMark app={app} />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="button" aria-label={`About sending decks to ${app.name}`} className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded">
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-[200px] text-xs leading-relaxed">
+                    When enabled, {app.name} can load this deck. It sees only the decks you switch on.
+                  </TooltipContent>
+                </Tooltip>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Actions */}

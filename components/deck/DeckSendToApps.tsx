@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { SendToAppMark, SendToAppSwitch } from "./SendToAppSwitch";
 
 interface PlayAppShare {
   client_id: string;
@@ -16,7 +16,11 @@ interface PlayAppShare {
   shared: boolean;
 }
 
-export default function DeckSendToApps({ deckId }: { deckId: string }) {
+export default function DeckSendToApps({ deckId, onChange }: {
+  deckId: string;
+  /** Called once a switch is saved, so a page showing the same state elsewhere (the deck list) can follow. */
+  onChange?: (clientId: string, shared: boolean) => void;
+}) {
   const [apps, setApps] = useState<PlayAppShare[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,6 +48,7 @@ export default function DeckSendToApps({ deckId }: { deckId: string }) {
         body: JSON.stringify({ client_id: app.client_id, shared }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not save");
+      onChange?.(app.client_id, shared);
     } catch (e) {
       setApps(list => list?.map(a => (a.client_id === app.client_id ? { ...a, shared: !shared } : a)) ?? list);
       setError(`Couldn't change ${app.name}: ${e instanceof Error ? e.message : "please try again"}.`);
@@ -63,32 +68,16 @@ export default function DeckSendToApps({ deckId }: { deckId: string }) {
       <ul className="space-y-1">
         {apps.map(app => (
           <li key={app.client_id} className="flex items-center justify-between gap-3">
-            <span className="min-w-0 text-base">
-              {app.name}
+            <span className="flex min-w-0 items-center text-base">
+              <SendToAppMark app={app} />
               {app.site && <span className="ml-2 text-sm text-muted-foreground">{app.site}</span>}
             </span>
-            <button
-              role="switch"
-              type="button"
-              aria-checked={app.shared}
-              aria-label={`Send this deck to ${app.name}`}
+            <SendToAppSwitch
+              app={app}
+              checked={app.shared}
               disabled={busy === app.client_id}
-              onClick={() => toggle(app)}
-              className={cn(
-                "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-wait",
-                app.shared ? "bg-green-500 dark:bg-green-600" : "bg-gray-300 dark:bg-gray-600",
-              )}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs font-bold text-green-700 shadow-md transition-transform duration-200",
-                  app.shared ? "translate-x-5" : "translate-x-0",
-                )}
-                aria-hidden
-              >
-                {app.shared ? "✓" : ""}
-              </span>
-            </button>
+              onChange={() => toggle(app)}
+            />
           </li>
         ))}
       </ul>

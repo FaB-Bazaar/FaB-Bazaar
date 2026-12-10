@@ -213,3 +213,29 @@ describe('saveDeckMatchup / deleteDeckMatchup', () => {
     expect((await stored(d.id)).matchups.map((m: any) => m.heroId).sort()).toEqual(['a', 'b', 'c', 'd']);
   });
 });
+
+describe('listPartnerSharesForUser', () => {
+  it("maps each of the caller's decks that is sent somewhere to the apps it is sent to", async () => {
+    const both = await makeDeck('Both');
+    const one = await makeDeck('One');
+    await makeDeck('Not sent');
+    await service.setDeckPartnerShare(both.publicId, ownerId, appA, true);
+    await service.setDeckPartnerShare(both.publicId, ownerId, appB, true);
+    await service.setDeckPartnerShare(one.publicId, ownerId, appB, true);
+
+    const result = await service.listPartnerSharesForUser(ownerId);
+    expect(result.success).toBe(true);
+    const data = (result as any).data as Record<string, string[]>;
+    expect(Object.keys(data).sort()).toEqual([both.publicId, one.publicId].sort());
+    expect([...data[both.publicId]].sort()).toEqual([appA, appB].sort());
+    expect(data[one.publicId]).toEqual([appB]);
+  });
+
+  it('includes co-owned decks and nothing of anyone else', async () => {
+    const { publicId } = await makeDeck('Shared deck');
+    await service.setDeckPartnerShare(publicId, ownerId, appA, true);
+
+    expect(await service.listPartnerSharesForUser(coOwnerId)).toEqual({ success: true, data: { [publicId]: [appA] } });
+    expect(await service.listPartnerSharesForUser(strangerId)).toEqual({ success: true, data: {} });
+  });
+});

@@ -1281,6 +1281,23 @@ export class PostgresDeckService implements IDeckService {
     }
   }
 
+  async listPartnerSharesForUser(userId: string): AsyncResult<Record<string, string[]>> {
+    try {
+      const rows = await db
+        .select({ publicId: decks.publicId, clientId: deckPartnerShares.clientId })
+        .from(decks)
+        .innerJoin(deckPartnerShares, eq(deckPartnerShares.deckId, decks.id))
+        .where(or(eq(decks.userId, userId), sql`${userId} = ANY(${decks.coOwners})`))
+        .orderBy(asc(deckPartnerShares.createdAt));
+      const shares: Record<string, string[]> = {};
+      for (const row of rows) (shares[row.publicId] ??= []).push(row.clientId);
+      return { success: true, data: shares };
+    } catch (error) {
+      console.error('[PostgresDeckService.listPartnerSharesForUser] Error:', error);
+      return { success: false, error: 'Failed to load where your decks are sent' };
+    }
+  }
+
   async listDeckIdsSentToApp(userId: string, clientId: string): AsyncResult<string[]> {
     try {
       const rows = await db

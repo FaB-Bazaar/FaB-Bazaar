@@ -40,6 +40,7 @@ import ImportFabraryDialog from "@/components/deck/ImportFabraryDialog";
 import DeckStats from "@/components/deck/DeckStats";
 import DeckSettings from "@/components/deck/DeckSettings";
 import OmensReleaseNotice from "@/components/deck/OmensReleaseNotice";
+import type { SendToApp } from "@/components/deck/SendToAppSwitch";
 
 interface DeckPrinting {
   _id?: string;
@@ -107,6 +108,8 @@ export default function DecksPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasMetafyAccount, setHasMetafyAccount] = useState(false);
+  // Connected apps that can receive decks (e.g. Cintari) and, per deck publicId, which get it
+  const [sendTo, setSendTo] = useState<{ apps: SendToApp[]; shares: Record<string, string[]> }>({ apps: [], shares: {} });
 
   // UI state
   const [searchQuery, setSearchQuery] = useState("");
@@ -129,8 +132,15 @@ export default function DecksPage() {
         .then(r => r.json())
         .then(data => { if (data.success) setHasMetafyAccount(!!data.user?.metafyLinked); })
         .catch(() => {});
+      fetchSendTo();
     }
   }, [user]);
+
+  const fetchSendTo = () =>
+    fetch('/api/decks/partner-shares')
+      .then(r => (r.ok ? r.json() : null))
+      .then(body => { if (body?.success) setSendTo(body.data); })
+      .catch(() => {});
 
   // Auto-open create dialog from URL param
   useEffect(() => {
@@ -402,6 +412,27 @@ export default function DecksPage() {
     }
   };
 
+  // Handle "send to a connected app" toggle (e.g. Cintari)
+  const applySendTo = (deckId: string, clientId: string, on: boolean) => setSendTo(prev => {
+    const rest = (prev.shares[deckId] ?? []).filter(id => id !== clientId);
+    return { ...prev, shares: { ...prev.shares, [deckId]: on ? [...rest, clientId] : rest } };
+  });
+
+  const handleToggleSendTo = async (deckId: string, clientId: string, value: boolean) => {
+    const apply = (on: boolean) => applySendTo(deckId, clientId, on);
+    apply(value);
+    const ok = await fetch(`/api/decks/${deckId}/partner-shares`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: clientId, shared: value }),
+    }).then(r => r.ok).catch(() => false);
+    if (!ok) {
+      apply(!value);
+      const name = sendTo.apps.find(app => app.client_id === clientId)?.name ?? 'that app';
+      toast({ title: "Error", description: `Failed to update sending to ${name}.`, variant: "destructive" });
+    }
+  };
+
   // Handle Pin to Navbar toggle
   const handleTogglePin = async (deckId: string, value: boolean) => {
     setDecks(prev => prev.map(d => d.publicId === deckId ? { ...d, pinnedInNav: value } : d));
@@ -648,6 +679,7 @@ export default function DecksPage() {
           isSuperAdmin={user?.isSuperAdmin}
           isSystemDeck={settingsDeck.isSystemDeck}
           onToggleSystemDeck={handleToggleSystemDeck}
+          onSendToChange={applySendTo}
         />
       )}
 
@@ -893,6 +925,9 @@ export default function DecksPage() {
                     onChangeVisibility={handleChangeVisibility}
                     onToggleTalishar={handleToggleTalishar}
                     onTogglePin={handleTogglePin}
+                    sendToApps={sendTo.apps}
+                    sentTo={sendTo.shares[deck.publicId]}
+                    onToggleSendTo={handleToggleSendTo}
                     onFolderClick={(folder) => { setFilterFolder(folder); setActiveTab("decks"); }}
                   />
                 ))}

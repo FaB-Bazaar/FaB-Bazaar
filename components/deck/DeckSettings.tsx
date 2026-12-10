@@ -73,9 +73,11 @@ interface DeckSettingsProps {
   isSuperAdmin?: boolean;
   isSystemDeck?: boolean;
   onToggleSystemDeck?: (deckId: string, value: boolean) => void;
+  /** A "Send to" switch was saved for this deck (connected app client id, on/off). */
+  onSendToChange?: (deckId: string, clientId: string, shared: boolean) => void;
 }
 
-export default function DeckSettings({ deck, onSave, existingFolders = [], loading = false, open, onOpenChange, isMetafyPartner, deckId, fullDeck, isCurator, featured: featuredProp, onToggleFeatured, isSuperAdmin, isSystemDeck: isSystemDeckProp, onToggleSystemDeck }: DeckSettingsProps) {
+export default function DeckSettings({ deck, onSave, existingFolders = [], loading = false, open, onOpenChange, isMetafyPartner, deckId, fullDeck, isCurator, featured: featuredProp, onToggleFeatured, isSuperAdmin, isSystemDeck: isSystemDeckProp, onToggleSystemDeck, onSendToChange }: DeckSettingsProps) {
   const [name, setName] = useState(deck.name);
   const [description, setDescription] = useState(deck.description || "");
   const [format, setFormat] = useState(deck.format);
@@ -431,7 +433,7 @@ export default function DeckSettings({ deck, onSave, existingFolders = [], loadi
       </div>
 
       {/* Connected game clients (e.g. Cintari): which ones get this deck */}
-      {deckId && <DeckSendToApps deckId={deckId} />}
+      {deckId && <DeckSendToApps deckId={deckId} onChange={onSendToChange && ((clientId, shared) => onSendToChange(deckId, clientId, shared))} />}
 
       {/* Decks to Beat (curator-only, public decks only) */}
       {isCurator && visibility === 'public' && onToggleFeatured && deckId && (
