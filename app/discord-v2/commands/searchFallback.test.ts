@@ -16,6 +16,7 @@ vi.mock('@/lib/ai/translate-question', () => ({ translateQuestion: vi.fn() }));
 vi.mock('@/lib/search/cached-search', () => ({ runCachedSearch: vi.fn() }));
 
 import { searchFallback, handleSearchPage } from './searchFallback.js';
+import { FABBAZAAR_GUILD_ID } from '@/lib/discord/links';
 import { userService } from '@/lib/services';
 import { translateQuestion } from '@/lib/ai/translate-question';
 import { runCachedSearch } from '@/lib/search/cached-search';
@@ -39,8 +40,8 @@ const found = (total: number, printings = Array.from({ length: Math.min(10, tota
 
 const command = { application_id: 'app-1', token: 'tok-1', member: { user: { id: 'discord-1' } } };
 /** Run the command and return what the reply was edited to. */
-async function run(text: string) {
-  const first = await (await searchFallback(command, text)).json();
+async function run(text: string, where: { guild_id?: string } = {}) {
+  const first = await (await searchFallback({ ...command, ...where }, text)).json();
   for (const task of afterTasks) await task();
   const [url, init] = mockFetch.mock.calls.at(-1) ?? [];
   return { first, url, init, data: init && JSON.parse(init.body) };
@@ -101,8 +102,10 @@ describe('/search fallback', () => {
 
   it('asks an unlinked user to link their account for plain English', async () => {
     mockUser.mockResolvedValue({ success: true, data: null } as any);
-    const { data } = await run('cards that stop life gain');
-    expect(data.content).toMatch(/link your discord/i);
+    const { first } = await run('cards that stop life gain', { guild_id: FABBAZAAR_GUILD_ID });
+    expect(first.data.content).toMatch(/link your discord/i);
+    expect(first.data.flags).toBe(64); // their account status is nobody else's business
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(mockTranslate).not.toHaveBeenCalled();
   });
 
@@ -138,6 +141,40 @@ describe('/search fallback', () => {
     const { data } = await run(`t:aura ${'@everyone '.repeat(28)}`);
     expect(data.allowed_mentions).toEqual({ parse: [] });
     expect(data.content.length).toBeLessThanOrEqual(2000);
+  });
+});
+
+describe('who sees the answer', () => {
+  const home = { guild_id: FABBAZAAR_GUILD_ID };
+  const visibility = async (text: string, where: { guild_id?: string }) => (await run(text, where)).first.data.flags;
+
+  it('an AI answer is public in the FaB Bazaar server', async () => {
+    expect(await visibility('instant auras zyggy can play', home)).toBe(0);
+  });
+
+  it('an AI answer stays private in other servers and in DMs', async () => {
+    expect(await visibility('instant auras zyggy can play', { guild_id: '999' })).toBe(64);
+    expect(await visibility('instant auras zyggy can play', {})).toBe(64);
+  });
+
+  it('answers that needed no AI stay private, even there', async () => {
+    expect(await visibility('t:aura c:ninja', home)).toBe(64);
+    namesMatch = true;
+    expect(await visibility('bellow', home)).toBe(64);
+  });
+
+  it('answers privately when the lookup before "thinking…" fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockSearch.mockRejectedValue(new Error('db down'));
+    const { first } = await run('instant auras zyggy can play', home);
+    expect(first.data.flags).toBe(64);
+    expect(first.data.content).toMatch(/went wrong/i);
+  });
+
+  it.each([[4, 4], [68, 68]])('a page turn keeps the message as it was (flags %i)', async (flags, expected) => {
+    const { data } = await run('t:aura c:ninja');
+    const res = await (await handleSearchPage('search_page:1', { message: { ...data, flags } })).json();
+    expect(res.data.flags).toBe(expected);
   });
 });
 

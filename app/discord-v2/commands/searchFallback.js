@@ -11,6 +11,7 @@
 // search itself doesn't fit in a 100-character custom_id).
 import { NextResponse, after } from 'next/server';
 import { InteractionResponseType } from 'discord-interactions';
+import { FABBAZAAR_GUILD_ID } from '@/lib/discord/links';
 import { userService } from '@/lib/services';
 import { translateQuestion } from '@/lib/ai/translate-question';
 import { runCachedSearch } from '@/lib/search/cached-search';
@@ -82,15 +83,11 @@ async function isPartOfAName(question) {
   return result.success && result.data.total > 0;
 }
 
-async function answer(question, discordId) {
+/** `askAs` = the user whose Volzar message this spends; null = no AI needed. */
+async function answer(question, askAs) {
   let state = { query: question };
-  // The first two readings need no AI, so they need no account either.
-  if (!SHORTHAND_RE.test(question) && !(await isPartOfAName(question))) {
-    const user = await userService.findByDiscordId(discordId);
-    if (!user.success || !user.data) {
-      return plain(`No card named "${question}". Check the spelling, or link your Discord account on https://fabbazaar.app to describe the cards you want in plain English.`);
-    }
-    const translated = await translateQuestion(String(user.data._id), question);
+  if (askAs) {
+    const translated = await translateQuestion(askAs, question);
     if (!translated.success) return plain(translated.error);
     state = translated.state;
   }
@@ -106,10 +103,26 @@ export async function searchFallback(body, text) {
   const question = text.replace(/\s+/g, ' ').trim();
   const discordId = body.member?.user?.id || body.user?.id;
 
+  // Decided before deferring: "thinking…" already fixes who sees the answer.
+  let askAs = null;
+  try {
+    // The first two readings need no AI, so they need no account either.
+    if (!SHORTHAND_RE.test(question) && !(await isPartOfAName(question))) {
+      const user = await userService.findByDiscordId(discordId);
+      if (!user.success || !user.data) {
+        return createErrorResponse(`No card named "${question}". Check the spelling, or link your Discord account on https://fabbazaar.app to describe the cards you want in plain English.`, true);
+      }
+      askAs = String(user.data._id);
+    }
+  } catch (error) {
+    console.error('[Discord Search] failed:', error);
+    return createErrorResponse(FAILED, true);
+  }
+
   after(async () => {
     let data;
     try {
-      data = await answer(question, discordId);
+      data = await answer(question, askAs);
     } catch (error) {
       console.error('[Discord Search] failed:', error);
       data = plain(FAILED);
@@ -127,7 +140,9 @@ export async function searchFallback(body, text) {
     }
   });
 
-  return createDeferredResponse(true); // "thinking…", only visible to the asker
+  // AI answers are shared with the channel in our own server; the rest are private.
+  const isPublic = askAs !== null && body.guild_id === FABBAZAAR_GUILD_ID;
+  return createDeferredResponse(!isPublic);
 }
 
 /** Previous / Next: `search_page:<page>`. */
@@ -136,10 +151,11 @@ export async function handleSearchPage(customId, body) {
   const link = (body.message?.components ?? []).flatMap((row) => row.components ?? []).find((c) => c.style === LINK_BUTTON)?.url;
   if (!link) return createErrorResponse('This search has expired. Run /search again.', true);
 
+  const flags = 4 | ((body.message.flags ?? 0) & 64); // stays as private or public as it was
   const questionLine = body.message.content.split('\n')[0];
   try {
     const data = await renderPage(new URL(link).search.slice(1), questionLine, page);
-    return NextResponse.json({ type: InteractionResponseType.UPDATE_MESSAGE, data: { ...data, flags: 68 } });
+    return NextResponse.json({ type: InteractionResponseType.UPDATE_MESSAGE, data: { ...data, flags } });
   } catch (error) {
     // Caught here: the route's own catch posts the raw error publicly.
     console.error('[Discord Search] page failed:', error);
