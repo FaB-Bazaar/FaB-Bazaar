@@ -14,7 +14,7 @@ const build = (s: OptUiState, opts: { exclude?: string[]; hideHeroAges?: boolean
 describe('buildFilterFacets', () => {
   it('returns every facet key in the canonical order', () => {
     expect(build(state()).map((f) => f.key)).toEqual([
-      'pitch', 'type', 'class', 'talent', 'keywords', 'facets', 'format',
+      'pitch', 'type', 'class', 'talent', 'keywords', 'facets', 'foiling',
       'rarity', 'stats', 'price', 'sets', 'more', 'language',
     ]);
   });
@@ -33,9 +33,9 @@ describe('buildFilterFacets', () => {
     expect(count('class')).toBe(1);
     expect(count('facets')).toBe(2);
     expect(count('stats')).toBe(1);
-    // Sets live in their own facet now — More only counts foiling/edition.
     expect(count('sets')).toBe(1);
-    expect(count('more')).toBe(1);
+    expect(count('foiling')).toBe(1);
+    expect(count('more')).toBe(0); // Format + Edition only
     expect(count('keywords')).toBe(0);
   });
 
@@ -59,6 +59,23 @@ describe('buildFilterFacets', () => {
   it('counts default language as zero (["en"] is the default)', () => {
     expect(build(state()).find((f) => f.key === 'language')!.count).toBe(0);
     expect(build(state({ selectedLanguages: ['en', 'fr'] })).find((f) => f.key === 'language')!.count).toBe(2);
+  });
+});
+
+describe('Foiling has its own button; Format lives under More', () => {
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const body = (key: string) => renderToStaticMarkup(build(state()).find((f) => f.key === key)!.body);
+
+  it('lists the finishes in order, Gold last', () => {
+    const html = body('foiling');
+    const at = ['Non-foil', 'Rainbow Foil', 'Cold Foil', 'Marvel', 'EA', 'Gold Foil'].map((l) => html.indexOf(l));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('More offers Format and counts it', () => {
+    expect(body('more')).toContain('Silver Age');
+    expect(build(state({ selectedFormat: 'cc' })).find((f) => f.key === 'more')!.count).toBe(1);
   });
 });
 

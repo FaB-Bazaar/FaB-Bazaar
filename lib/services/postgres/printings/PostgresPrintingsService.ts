@@ -1931,7 +1931,15 @@ export class PostgresPrintingsService implements IPrintingsService {
     }
 
     if (filters.foilings && filters.foilings.length > 0) {
-      conditions.push(inArray(printings.foiling, filters.foilings.map((f) => f.toLowerCase())));
+      // Players pick Marvel and EA from the same list as the foilings, but they
+      // are stored as a rarity and a flag — one OR'd group.
+      const wanted = lc(filters.foilings);
+      const codes = wanted.filter((f) => f !== 'marvel' && f !== 'ea');
+      conditions.push(or(
+        codes.length ? inArray(printings.foiling, codes) : undefined,
+        wanted.includes('marvel') ? eq(printings.rarity, 'v') : undefined,
+        wanted.includes('ea') ? eq(printings.isExtendedArt, true) : undefined,
+      ));
     }
 
     if (filters.rarities && filters.rarities.length > 0) {

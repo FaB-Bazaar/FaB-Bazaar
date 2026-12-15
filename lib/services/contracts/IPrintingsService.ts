@@ -326,6 +326,7 @@ export interface PrintingsSearchFilters {
   // belongs to. Filters printings.tcg_group_id. See tcg_groups (migration 0067).
   tcgGroupIds?: number[];
   editions?: string[];
+  /** s / r / c / g, plus 'marvel' (a rarity) and 'ea' (extended art). OR'd. */
   foilings?: string[];
   rarities?: string[];
   artists?: string[];

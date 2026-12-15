@@ -196,7 +196,7 @@ export function buildTranslateSystemPrompt(opts: { facetTags?: FacetTagVocab[] }
     `types: ${TYPE_CHIPS.map((c) => c.apiType).join(', ')}`,
     `typesNot: ${EXCLUDABLE_TYPES.join(', ')}`,
     `rarities: ${RARITY_OPTIONS.map((r) => `${r.value}=${r.label}`).join(', ')}`,
-    `foilings: ${FOILING_OPTIONS.map((f) => `${f.value}=${f.label}`).join(', ')}`,
+    `foilings: ${FOILING_OPTIONS.map((f) => `${f.value}=${f.label}${f.value === 'ea' ? ' (extended art)' : ''}`).join(', ')}`,
     `editions: ${EDITION_OPTIONS.map((e) => `${e.value}=${e.label}`).join(', ')}`,
     `sets (codes): ${CARD_FILTER_SETS.join(', ')}`,
     `format: ${FORMATS.join(', ')} (cc = Classic Constructed, ll = Living Legend)`,

@@ -58,7 +58,7 @@ const ZONE_LABELS: Partial<Record<DeckCategory, string>> = {
 // Facets hidden in the deck-add dialog: class/talent/format are implied by the
 // hero + deck format, language stays English for deck adds, price and
 // foiling/edition are printing-level concerns handled by the printing picker.
-const BASE_EXCLUDED_FACETS = ["class", "talent", "format", "price", "more", "language"];
+const BASE_EXCLUDED_FACETS = ["class", "talent", "foiling", "price", "more", "language"];
 
 // Tile quick-add quantities: 3 is the CC per-card cap (Blitz/Silver Age is 2;
 // the server rejects an over-cap add, same as the printing panel's stepper).

@@ -588,24 +588,19 @@ export function buildFilterFacets({
       ),
     },
     {
-      key: 'format', label: 'Format', count: selectedFormat ? 1 : 0, panelClassName: 'w-56',
+      key: 'foiling', label: 'Foiling', count: selectedFoilings.length, panelClassName: 'w-64',
       body: (
         <>
-          <p className={SECTION}>Format</p>
+          <p className={SECTION}>Foiling</p>
+          {/* Multi-select OR: Marvel + EA = printings that are either. */}
           <div className="flex flex-wrap gap-1">
-            {FORMAT_OPTIONS.map(fmt => (
-              <Pill
-                key={fmt.value}
-                active={selectedFormat === fmt.value}
-                onClick={() => patch({ selectedFormat: selectedFormat === fmt.value ? null : fmt.value })}
-              >
-                {fmt.label}
+            {FOILING_OPTIONS.map(f => (
+              <Pill key={f.value} active={selectedFoilings.includes(f.value)} onClick={() => dispatch({ type: 'TOGGLE_IN', key: 'selectedFoilings', value: f.value })}>
+                <span className={cn('w-2.5 h-2.5 rounded-sm shrink-0', f.swatch)} />
+                {f.label}
               </Pill>
             ))}
           </div>
-          <p className="mt-2 text-xs text-gray-600 dark:text-gray-400 leading-snug">
-            Shows cards legal in the selected format (banned &amp; suspended excluded).
-          </p>
         </>
       ),
     },
@@ -748,19 +743,25 @@ export function buildFilterFacets({
       ),
     },
     {
-      key: 'more', label: 'More', count: selectedFoilings.length + selectedEditions.length, align: 'right', panelClassName: 'w-80',
+      key: 'more', label: 'More', count: (selectedFormat ? 1 : 0) + selectedEditions.length, align: 'right', panelClassName: 'w-80',
       body: (
         <div className="space-y-3">
           <div>
-            <p className={SECTION}>Foiling</p>
+            <p className={SECTION}>Format</p>
             <div className="flex flex-wrap gap-1">
-              {FOILING_OPTIONS.map(f => (
-                <Pill key={f.value} active={selectedFoilings.includes(f.value)} onClick={() => dispatch({ type: 'TOGGLE_IN', key: 'selectedFoilings', value: f.value })}>
-                  <span className={cn('w-2.5 h-2.5 rounded-sm shrink-0', f.swatch)} />
-                  {f.label}
+              {FORMAT_OPTIONS.map(fmt => (
+                <Pill
+                  key={fmt.value}
+                  active={selectedFormat === fmt.value}
+                  onClick={() => patch({ selectedFormat: selectedFormat === fmt.value ? null : fmt.value })}
+                >
+                  {fmt.label}
                 </Pill>
               ))}
             </div>
+            <p className="mt-2 text-xs text-gray-600 dark:text-gray-400 leading-snug">
+              Shows cards legal in the selected format (banned &amp; suspended excluded).
+            </p>
           </div>
           <div>
             <p className={SECTION}>Edition</p>

@@ -153,10 +153,14 @@ export const RARITY_OPTIONS = [
   { value: 'b', label: 'Basic' },
 ];
 
+// 'marvel' and 'ea' aren't foilings in the data (a rarity and a flag); the
+// search service maps them. Players look for them in the same list.
 export const FOILING_OPTIONS = [
   { value: 's', label: 'Non-foil',    swatch: 'bg-gray-300 dark:bg-gray-500' },
   { value: 'r', label: 'Rainbow Foil', swatch: 'bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400' },
   { value: 'c', label: 'Cold Foil',   swatch: 'bg-gradient-to-br from-cyan-200 to-cyan-400' },
+  { value: 'marvel', label: 'Marvel', swatch: 'bg-gradient-to-br from-rose-400 to-amber-300' },
+  { value: 'ea', label: 'EA',         swatch: 'bg-gradient-to-br from-emerald-300 to-teal-500' },
   { value: 'g', label: 'Gold Foil',   swatch: 'bg-gradient-to-br from-yellow-300 to-yellow-500' },
 ];
 

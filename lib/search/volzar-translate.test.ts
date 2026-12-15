@@ -246,3 +246,10 @@ describe('"block 3" is a defense value even when the model says Block type', () 
     expect(parse('blue block 3', '{"types":["block"]}')).toEqual({ types: ['block'] });
   });
 });
+
+describe('finishes that players call foilings', () => {
+  it('accepts EA and Marvel, and tells the model EA means extended art', () => {
+    expect(parseTranslation('{"foilings":["EA","marvel","shiny"]}')).toEqual({ foilings: ['ea', 'marvel'] });
+    expect(buildTranslateSystemPrompt()).toContain('ea=EA (extended art)');
+  });
+});
