@@ -7,6 +7,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { parseTranslation, translationToOptState, buildTranslateSystemPrompt } from './volzar-translate';
+import { DEFAULT_OPT_STATE, paramsToUiState, uiStateToParams } from './opt-url-state';
+import { optStateToFilters } from './opt-search-request';
 
 describe('parseTranslation', () => {
   it('extracts a JSON object from a plain reply', () => {
@@ -128,5 +130,119 @@ describe('rules-text phrasing + facet tags', () => {
     const s = translationToOptState({ facetTags: ['combo-enabler'], classes: ['ninja'] });
     expect(s.selectedFacets).toEqual(['combo-enabler']);
     expect(s.selectedClasses).toEqual(['ninja']);
+  });
+});
+
+describe('excluded types ("non-attack actions")', () => {
+  // Attack action cards carry BOTH 'action' and 'attack' in cards.types, so the
+  // Action chip alone returns them too — the exclusion has to survive the trip.
+  const serverFilters = (filters: Record<string, unknown>) => {
+    const state = { ...DEFAULT_OPT_STATE, ...translationToOptState(filters) };
+    return optStateToFilters(state, state.query);
+  };
+
+  it('parseTranslation keeps a real excluded type and drops invented ones', () => {
+    expect(parseTranslation('{"types":["action"],"typesNot":["Attack","sorcery"]}'))
+      .toEqual({ types: ['action'], typesNot: ['attack'] });
+  });
+
+  it('non-attack actions that care about 6 power → action, not attack, rules text', () => {
+    expect(serverFilters({ types: ['action'], typesNot: ['attack'], text: '6 or more' }))
+      .toMatchObject({ types: ['action'], typesNot: ['attack'], text: '6 or more' });
+  });
+
+  it('combines with a hero and a card name without leaking into either', () => {
+    const f = serverFilters({ typesNot: ['attack'], heroLegal: 'Levia', name: 'bellow' });
+    expect(f).toMatchObject({ typesNot: ['attack'], name: 'bellow' });
+    expect(f.heroLegal).toBe('Levia, Shadowborn Abomination');
+  });
+
+  it('drops excluded types the t: token cannot carry (two-word types)', () => {
+    expect(parseTranslation('{"typesNot":["attack reaction"]}')).toEqual({});
+  });
+});
+
+describe('prompt guidance for 6-power and block asks', () => {
+  const p = buildTranslateSystemPrompt();
+
+  it('teaches the non-attack action shape and the 6-power template', () => {
+    expect(p).toContain('"types":["action"],"typesNot":["attack"]');
+    expect(p).toContain('text: "6 or more"');
+  });
+
+  it('reads "block 3" as a defense value, not the Block card type', () => {
+    expect(p).toContain('"blue block 3 that levia can play" → {"color":"blue","defenseMin":3,"heroLegal":"Levia"}');
+    // The verb form flipped to the Block type on the live model until it had its own example.
+    expect(p).toContain('"red cards that block for 3" → {"color":"red","defenseMin":3}');
+  });
+});
+
+describe('two types at once ("instant auras")', () => {
+  const toFilters = (filters: Record<string, unknown>) => {
+    const state = { ...DEFAULT_OPT_STATE, ...translationToOptState(filters) };
+    return optStateToFilters(state, state.query);
+  };
+
+  it('requires both types: the second goes to the filter that ANDs with type', () => {
+    expect(toFilters({ types: ['instant', 'aura'] })).toMatchObject({ types: ['instant'], subtypes: ['aura'] });
+  });
+
+  it('uses the chip slug for the first type, so its chip lights up', () => {
+    expect(translationToOptState({ types: ['attack reaction', 'trap'] }).selectedType).toBe('attack-reaction');
+  });
+
+  it('leaves the slot filter empty for a single type', () => {
+    expect(translationToOptState({ types: ['aura'] }).selectedSlots).toEqual([]);
+  });
+
+  it('survives a shared /opt link', () => {
+    const state = { ...DEFAULT_OPT_STATE, ...translationToOptState({ types: ['instant', 'aura'] }) };
+    expect(paramsToUiState(uiStateToParams(state))).toMatchObject({ selectedType: 'instant', selectedSlots: ['aura'] });
+  });
+});
+
+describe('heroes that share a first name', () => {
+  const hero = (heroLegal: string) => translationToOptState({ heroLegal }).query;
+
+  it('keeps the title: Viserai, the Forsaken is Shadow, plain Viserai is not', () => {
+    expect(hero('Viserai, the Forsaken')).toBe('hero:forsaken');
+    expect(hero('viserai the forsaken')).toBe('hero:forsaken');
+    expect(hero('Viserai')).toBe('hero:viserai');
+  });
+
+  it('falls back to the first name for an unknown title', () => {
+    expect(hero('Levia, Queen of Nothing')).toBe('hero:levia');
+  });
+});
+
+describe('printed wording for the asks that returned nothing', () => {
+  it.each([
+    ["can't gain {h}"], ['gain _{h}'], ['with stealth'],
+    ['banish a card from their hand'], ['from your banished zone'], ['create a spectral shield'],
+  ])('the prompt teaches %s', (text) => {
+    expect(buildTranslateSystemPrompt()).toContain(`text: "${text}"`);
+  });
+
+  it('shows the two-type shape', () => {
+    expect(buildTranslateSystemPrompt()).toContain('"types":["instant","aura"]');
+  });
+});
+
+describe('"block 3" is a defense value even when the model says Block type', () => {
+  const reply = '{"types":["block"],"color":"blue","defenseMin":3}';
+  const parse = (question: string, raw = reply) => parseTranslation(raw, { question });
+
+  it.each(['blue block 3 that levia can play', 'blue cards that block for 3', 'non attack blue cards that blocks 3', 'blue 3 block'])(
+    'drops the Block type for "%s"', (q) => {
+      expect(parse(q)).toEqual({ color: 'blue', defenseMin: 3 });
+    });
+
+  it.each(['blue block cards that block for 3', 'good blue block cards', 'card type block, blocks for 3'])(
+    'keeps the Block type for "%s"', (q) => {
+      expect(parse(q)).toEqual({ types: ['block'], color: 'blue', defenseMin: 3 });
+    });
+
+  it('keeps the type when the model gave no defense value to fall back on', () => {
+    expect(parse('blue block 3', '{"types":["block"]}')).toEqual({ types: ['block'] });
   });
 });

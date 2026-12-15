@@ -607,7 +607,7 @@ export const YOUNG_HERO_INFO: Record<string, HeroInfo> = {
   'prism': {
     cardUniqueId: 'NGkHQHjzkFqfmGLKmRCpj', classes: ['illusionist'], talents: ['light'], shortName: 'prism' },
   'zyggy': {
-    cardUniqueId: 'gqp7pLMMBLrRjGgzDgzT7', classes: ['illusionist'], talents: ['elemental'], shortName: 'zyggy-y' },
+    cardUniqueId: 'gqp7pLMMBLrRjGgzDgzT7', classes: ['illusionist'], talents: ['elemental'], essences: ['lightning'], shortName: 'zyggy-y' },
 
   // Guardians
   'betsy': {

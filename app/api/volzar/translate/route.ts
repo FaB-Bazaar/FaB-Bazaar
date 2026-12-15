@@ -96,7 +96,7 @@ export async function POST(req: Request) {
     .then((r) => { if (!r.success) console.error('[volzar/translate] usage record failed:', r.error); })
     .catch((error) => console.error('[volzar/translate] usage record failed:', error));
 
-  const filters = parseTranslation(reply, { facetTagIds: new Set(facetTags.map((t) => t.id)) });
+  const filters = parseTranslation(reply, { facetTagIds: new Set(facetTags.map((t) => t.id)), question: q });
   if (!filters) {
     return NextResponse.json({ error: 'Volzar could not turn that into a search — try rephrasing' }, { status: 422 });
   }

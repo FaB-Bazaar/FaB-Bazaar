@@ -779,3 +779,9 @@ describe('young heroes added 2026-11', () => {
     expect(nick('teklo')).toBe('Teklovossen, Esteemed Magnate');
   });
 });
+
+describe('young Zyggy', () => {
+  it('has the same Lightning essence as the adult (both print "Lightning Illusionist")', () => {
+    expect(YOUNG_HERO_INFO['zyggy'].essences).toEqual(['lightning']);
+  });
+});

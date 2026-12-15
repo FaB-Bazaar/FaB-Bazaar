@@ -68,7 +68,9 @@ export function optStateToChips(s: OptUiState, meta?: OptDescribeMeta): OptChip[
   }
   s.selectedSlots.forEach(slot => {
     const def = SLOT_CHIPS.find(c => c.value === slot);
-    chips.push({ key: `slot:${slot}`, label: `Slot: ${def?.label ?? slot}`, removeAction: { type: 'TOGGLE_IN', key: 'selectedSlots', value: slot } });
+    // Volzar also puts a second card type here ("instant auras").
+    const type = def ? undefined : TYPE_CHIPS.find(c => c.apiType === slot);
+    chips.push({ key: `slot:${slot}`, label: type ? `Type: ${type.label}` : `Slot: ${def?.label ?? slot}`, removeAction: { type: 'TOGGLE_IN', key: 'selectedSlots', value: slot } });
   });
   s.selectedKeywords.forEach(kw => {
     const def = KEYWORD_CHIPS.find(k => k.value === kw);

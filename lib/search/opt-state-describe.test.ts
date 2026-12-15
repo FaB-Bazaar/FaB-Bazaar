@@ -168,6 +168,11 @@ describe('health chip', () => {
 });
 
 describe('equipment slot chips', () => {
+  it('labels a second card type as a type, not a slot', () => {
+    const chips = optStateToChips(state({ selectedSlots: ['aura'] }));
+    expect(chips.map(c => c.label)).toEqual(['Type: Aura']);
+  });
+
   it('labels each slot with its display name and removes via TOGGLE_IN selectedSlots', () => {
     const chips = optStateToChips(state({ selectedSlots: ['off-hand', '1h'] }));
     expect(chips.map(c => c.label)).toEqual(['Slot: Off-hand', 'Slot: 1H']);
