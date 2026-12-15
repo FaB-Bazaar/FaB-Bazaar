@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   const q = typeof body?.q === 'string' ? body.q.trim() : '';
   if (!q) return NextResponse.json({ error: 'q is required' }, { status: 400 });
 
-  const result = await translateQuestion(user.id, q);
+  const result = await translateQuestion(user.id, q, { freeFirst: true });
   if (!result.success) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ success: true, data: { state: result.state, filters: result.filters } });
 }

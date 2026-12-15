@@ -16,10 +16,12 @@ vi.mock('@/lib/rate-limit', () => ({ rateLimit: vi.fn() }));
 vi.mock('@/lib/ai/openrouter', () => ({ createLlm: vi.fn() }));
 
 import { POST } from './route';
+import { translateQuestion } from '@/lib/ai/translate-question';
 import { auth } from '@/auth';
 import { userService, llmUsageService, facetService } from '@/lib/services';
 import { rateLimit } from '@/lib/rate-limit';
 import { createLlm } from '@/lib/ai/openrouter';
+import { DEFAULT_CHAT_MODEL, FREE_TRANSLATE_MODEL } from '@/lib/ai/tiers';
 
 const mockAuth = vi.mocked(auth as unknown as () => Promise<any>);
 const mockAccess = vi.mocked(userService.getVolzarAccess);
@@ -119,6 +121,57 @@ describe('POST /api/volzar/translate', () => {
     const ok = await POST(request({ q: 'blue ninja' }));
     expect(ok.status).toBe(200);
     expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', promptTokens: 120, completionTokens: 30 }));
+  });
+
+  describe('free model first, paid model as the backup', () => {
+    const failing = (message: string) => async function* () { throw new Error(message); };
+    const modelsTried = () => mockCreateLlm.mock.calls.map(([o]) => o.model);
+
+    it('uses only the free model when it answers, and records that model', async () => {
+      expect((await POST(request({ q: 'blue ninja' }))).status).toBe(200);
+      expect(modelsTried()).toEqual([FREE_TRANSLATE_MODEL]);
+      expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ model: FREE_TRANSLATE_MODEL }));
+    });
+
+    it.each(['HTTP 429 rate limited', 'HTTP 404 no endpoints found', 'The operation was aborted due to timeout'])(
+      'retries once on the paid model after "%s"', async (message) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockCreateLlm.mockReturnValueOnce(failing(message) as any);
+        const res = await POST(request({ q: 'blue ninja' }));
+        expect(res.status).toBe(200);
+        expect((await res.json()).data.state.selectedClasses).toEqual(['ninja']);
+        expect(modelsTried()).toEqual([FREE_TRANSLATE_MODEL, DEFAULT_CHAT_MODEL]);
+        // One question is one Volzar message, whichever model served it.
+        expect(mockRecord).toHaveBeenCalledTimes(1);
+        expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ model: DEFAULT_CHAT_MODEL }));
+      });
+
+    it('gives the free model a time limit, so a slow answer is not waited out', async () => {
+      const seen: unknown[] = [];
+      mockCreateLlm.mockReturnValue((async function* (req: any) {
+        seen.push(req.signal);
+        yield { kind: 'text', text: '{"classes":["ninja"]}' };
+      }) as any);
+      await POST(request({ q: 'blue ninja' }));
+      expect(seen[0]).toBeInstanceOf(AbortSignal);
+    });
+
+    it('is opt-in: other callers (Discord) go straight to the paid model', async () => {
+      expect(await translateQuestion('u1', 'blue ninja')).toMatchObject({ success: true });
+      expect(modelsTried()).toEqual([DEFAULT_CHAT_MODEL]);
+    });
+
+    it('asks the free model to think less (as accurate, twice as fast)', async () => {
+      await POST(request({ q: 'blue ninja' }));
+      expect(mockCreateLlm).toHaveBeenCalledWith({ model: FREE_TRANSLATE_MODEL, reasoningEffort: 'low' });
+    });
+
+    it('502s when both fail', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockCreateLlm.mockReturnValue(failing('down') as any);
+      expect((await POST(request({ q: 'blue ninja' }))).status).toBe(502);
+    });
   });
 
   it('503s when no OpenRouter key is configured', async () => {

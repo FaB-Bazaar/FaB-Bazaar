@@ -11,12 +11,15 @@ import type { ChatMessage, Llm, LlmDelta, OpenAiTool, ToolCall } from './types';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-export function createLlm(opts: { model: string }): Llm {
+/** `reasoningEffort` unset = the model's own default. */
+export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
+
+export function createLlm(opts: { model: string; reasoningEffort?: ReasoningEffort }): Llm {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey || opts.model === 'mock') {
     return createMockLlm({});
   }
-  return createOpenRouterLlm({ model: opts.model, apiKey });
+  return createOpenRouterLlm({ ...opts, apiKey });
 }
 
 /**
@@ -66,7 +69,7 @@ function isRateLimitError(error: unknown): boolean {
 // Real transport
 // ---------------------------------------------------------------------------
 
-function createOpenRouterLlm(opts: { model: string; apiKey: string }): Llm {
+function createOpenRouterLlm(opts: { model: string; apiKey: string; reasoningEffort?: ReasoningEffort }): Llm {
   return async function* ({ messages, tools, signal }) {
     const response = await fetch(OPENROUTER_URL, {
       method: 'POST',
@@ -85,6 +88,7 @@ function createOpenRouterLlm(opts: { model: string; apiKey: string }): Llm {
         tool_choice: 'auto',
         stream: true,
         usage: { include: true },
+        ...(opts.reasoningEffort && { reasoning: { effort: opts.reasoningEffort } }),
       }),
     });
 

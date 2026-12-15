@@ -56,6 +56,15 @@ export const DEFAULT_CHAT_MODEL = 'openai/gpt-oss-120b';
  */
 export const SUPERADMIN_CHAT_MODEL = DEFAULT_CHAT_MODEL;
 
+/**
+ * What the /opt Volzar scope tries first to turn a question into a search
+ * (Discord's /search goes straight to DEFAULT_CHAT_MODEL for speed). Free, so it is capped by OpenRouter (20/min, 1000/day for
+ * the whole account) and can be withdrawn: lib/ai/translate-question retries on
+ * DEFAULT_CHAT_MODEL when it fails. Matched the paid model on our queries
+ * (2026-12) and, at low reasoning effort, its ~1 s latency. Not used for chat.
+ */
+export const FREE_TRANSLATE_MODEL = 'meta/muse-ember-1.1:free';
+
 /** The model a role lands on when the client doesn't name one. */
 export function defaultChatModelFor(isSuperAdmin: boolean): string {
   return isSuperAdmin ? SUPERADMIN_CHAT_MODEL : DEFAULT_CHAT_MODEL;

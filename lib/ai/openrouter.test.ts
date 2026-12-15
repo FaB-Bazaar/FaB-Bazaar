@@ -3,9 +3,9 @@
  * fixtures, and the deterministic mock mode used when no API key is set.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Llm, LlmDelta, OpenAiTool } from './types';
-import { parseSseStream, createMockLlm, withFallback } from './openrouter';
+import { createLlm, parseSseStream, createMockLlm, withFallback } from './openrouter';
 
 async function* chunks(...parts: string[]): AsyncGenerator<string> {
   for (const part of parts) yield part;
@@ -244,5 +244,22 @@ describe('withFallback', () => {
       { kind: 'finish', reason: 'stop' },
     ]);
     expect(usedFallback()).toBe(false);
+  });
+});
+
+describe('createLlm reasoning effort', () => {
+  const sentBody = async (opts: Parameters<typeof createLlm>[0]) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, body: new Response('data: [DONE]\n\n').body });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
+    try {
+      for await (const _ of createLlm(opts)({ messages: [], tools: [] })) void _;
+      return JSON.parse(fetchMock.mock.calls[0][1].body);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  };
+
+  it('is sent when asked for, and left to the model otherwise', async () => {
+    expect((await sentBody({ model: 'm', reasoningEffort: 'low' })).reasoning).toEqual({ effort: 'low' });
+    expect(await sentBody({ model: 'm' })).not.toHaveProperty('reasoning');
   });
 });
