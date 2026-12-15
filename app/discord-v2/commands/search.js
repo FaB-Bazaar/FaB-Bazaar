@@ -1,6 +1,7 @@
 // app/discord-v2/commands/search.js
 import { createErrorResponse, createSuccessResponse, createComponentResponse } from '../responses.js';
 import { showCardPrintings } from '../utils.js';
+import { searchFallback } from './searchFallback.js';
 
 /**
  * Notify developer about search failures
@@ -171,6 +172,8 @@ export async function handleSearchCommand(body, options) {
     
     if (!data.data?.printings?.length) {
       console.log('[Discord Search] No results found - printings length:', data.data?.printings?.length);
+      // Not a card's exact name: shorthand, part of a name, or plain English.
+      if (!isCollectorNumber) return await searchFallback(body, name);
       return createErrorResponse(
         `No cards found matching "${name}". Please check your spelling and try again.`, 
         true // ephemeral

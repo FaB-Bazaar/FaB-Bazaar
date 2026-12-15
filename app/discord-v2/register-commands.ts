@@ -6,11 +6,12 @@ const commands = [
   // 1. /search - Search for cards
   new SlashCommandBuilder()
     .setName('search')
-    .setDescription('Search for cards')
+    .setDescription('Look up a card by name, or describe the cards you want')
     .addStringOption(opt =>
       opt
         .setName('name')
-        .setDescription('Card name to search for')
+        .setDescription('e.g. Command and Conquer, or "blue block 3 that levia can play"')
+        .setMaxLength(300)
         .setRequired(true)
     ),
 

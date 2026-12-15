@@ -4,6 +4,7 @@
 export {
   // Search commands
   handleSearchCommand,
+  handleSearchPage,
   
   // Binder commands
   handleListBinders,

@@ -16,7 +16,8 @@ import {
   handlePublicWantsPage,
   handleNeedsCommand,
   handleNeedsDeckSelect,
-  handleNeedsMode
+  handleNeedsMode,
+  handleSearchPage
 } from './commands.js';
 
 export async function POST(req) {
@@ -234,6 +235,10 @@ async function handleMessageComponent(body) {
       } catch (error) {
         return createErrorResponse(`Public wants page error: ${error.message}`, false);
       }
+    }
+
+    if (action === 'search_page') {
+      return await handleSearchPage(customId, body);
     }
 
     if (action === 'needs_deck') {

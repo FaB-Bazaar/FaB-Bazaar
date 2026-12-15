@@ -3,6 +3,7 @@
 
 // Search commands
 export { handleSearchCommand } from './search.js';
+export { handleSearchPage } from './searchFallback.js';
 
 // Binder commands
 export {
