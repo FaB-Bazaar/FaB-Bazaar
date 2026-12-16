@@ -1203,7 +1203,7 @@ export default function DeckEditorPage() {
                     }}
                     onAddCard={(category, pitch) => openQuickAdd({ category, pitch })}
                     canEdit={canEdit}
-                    defaultViewMode={authLoading || !viewportResolved ? undefined : resolveDefaultDeckViewMode(canEdit, isMobile)}
+                    defaultViewMode={!viewportResolved ? undefined : resolveDefaultDeckViewMode(isMobile)}
                     binders={binders}
                     selectedBinderId={selectedBinderId}
                     onBinderChange={handleBinderChange}

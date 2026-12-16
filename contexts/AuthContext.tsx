@@ -33,7 +33,10 @@ export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession()
   const [user, setUser] = useState<User | null>(null)
-  const loading = status === "loading"
+  // `user` is filled by the effect below, one render after the session arrives.
+  // Until then this is still loading: reporting "done, no user" made pages treat
+  // a signed-in owner as a visitor.
+  const loading = status === "loading" || (!!session?.user && !user)
 
   // Update user state when session changes - using session data directly
   useEffect(() => {

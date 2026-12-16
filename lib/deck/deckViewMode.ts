@@ -20,10 +20,9 @@ export function deckTileWidth(mode: DeckViewMode, sizeIdx: number): number {
 /**
  * Initial view for the deck page: on mobile the decklist itself is the point —
  * tiles/game push it below a wall of chips — so narrow viewports open in list
- * view. On desktop, owners/co-owners get the editable tile view; everyone else
- * is browsing, so they get the read-oriented game view.
+ * view. Desktop opens in tiles, the view with the edit controls; game view has
+ * none, and an owner who landed there thought the deck couldn't be edited.
  */
-export function resolveDefaultDeckViewMode(canEdit: boolean, isMobile = false): DeckViewMode {
-  if (isMobile) return 'list';
-  return canEdit ? 'tile' : 'game';
+export function resolveDefaultDeckViewMode(isMobile: boolean): DeckViewMode {
+  return isMobile ? 'list' : 'tile';
 }

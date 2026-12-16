@@ -905,7 +905,7 @@ function DeckV2Page() {
             cardOwnershipMap={state.cardOwnershipMap}
             wantsMap={state.wantsMap}
             canEdit={canEdit}
-            defaultViewMode={resolveDefaultDeckViewMode(isEditor, false)}
+            defaultViewMode={resolveDefaultDeckViewMode(false)}
             onSwap={setSwapTarget}
             onRemove={mutations.remove}
             onMove={mutations.move}
