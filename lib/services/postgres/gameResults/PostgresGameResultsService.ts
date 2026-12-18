@@ -202,7 +202,10 @@ export class PostgresGameResultsService {
           id: nanoid(),
           deckId,
           talisharGameId: payload.gameID ?? null,
-          talisharGameGuid: payload.gameGUID ?? null,
+          // Dedupe key for the (deck_id, talishar_game_guid) unique index. Since
+          // 2026-11-29 Talishar sends gameGUID "" and puts the per-game id (a hash)
+          // in gameID. Never store "": every game on a deck would collide on it.
+          talisharGameGuid: payload.gameGUID || payload.gameID || null,
           format: payload.format != null ? String(payload.format) : null,
           // Starting hero, not Talishar's end-of-game (post-transform) snapshot.
           // The opponent's character list is fine to read even without consent:
