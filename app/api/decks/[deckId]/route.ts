@@ -6,47 +6,33 @@ import { getValidMetafyAccessToken } from '@/lib/metafy/tokens';
 import { displayUsername } from '@/lib/utils/display-username';
 
 /**
- * Validates that a deck is actually embedded in the specified article/hero
- * Returns true if the deck ID is found in the article's sections
+ * Is this deck embedded in the given PUBLISHED article? That is what lets an
+ * article's readers see a private deck: the article is named by its public id
+ * (what the decklist block sends), it must be published, and one of its
+ * decklist sections must point at exactly this deck.
  */
-async function isDeckEmbeddedInContent(
-  deckId: string,
-  articleSlug?: string | null,
-  heroSlug?: string | null
+async function isDeckEmbeddedInArticle(
+  deckIds: string[],
+  articlePublicId?: string | null
 ): Promise<boolean> {
-  if (!articleSlug && !heroSlug) {
+  if (!articlePublicId) {
     return false;
   }
 
   try {
-    // Fetch the article/hero
-    const result = articleSlug
-      ? await articleService.getArticleBySlug(articleSlug)
-      : await articleService.listArticles(
-          { slug: heroSlug, status: 'published', contentType: 'hero' },
-          { limit: 1 }
-        );
-
-    if (!result.success) {
-      return false;
-    }
-
-    const article = articleSlug
-      ? result.data
-      : result.data.articles[0];
+    const result = await articleService.getArticleByPublicId(articlePublicId);
+    const article = result.success ? result.data : null;
 
     if (!article || article.status !== 'published') {
       return false;
     }
 
-    // Check if any section references this deck
-    const isEmbedded = (article.sections || []).some(
+    return (article.sections || []).some(
       (section: any) =>
         section.type === 'decklist-block' &&
-        section.deckId === deckId
+        typeof section.deckId === 'string' &&
+        deckIds.includes(section.deckId)
     );
-
-    return isEmbedded;
   } catch (error) {
     return false;
   }
@@ -61,9 +47,11 @@ export async function GET(
     const resolvedParams = await params;
     const url = new URL(request.url);
 
-    // Extract article/hero context from query parameters
-    const articleSlug = url.searchParams.get('articleSlug');
-    const heroSlug = url.searchParams.get('heroSlug');
+    // The article this deck is being read from, by public id. The decklist
+    // block sends `articlePublicId`; pages cached before every article moved
+    // to /articles/ send `heroPublicId` — same kind of id, same table.
+    const articlePublicId =
+      url.searchParams.get('articlePublicId') || url.searchParams.get('heroPublicId');
 
     const authResult = await authenticateRequest(request, {}, { allowOAuth: true });
 
@@ -97,11 +85,10 @@ export async function GET(
 
     // Check if deck is embedded in the provided article/hero context
     let isEmbedded = false;
-    if ((articleSlug || heroSlug) && deck.visibility === 'private') {
-      isEmbedded = await isDeckEmbeddedInContent(
-        resolvedParams.deckId,
-        articleSlug,
-        heroSlug
+    if (articlePublicId && deck.visibility === 'private') {
+      isEmbedded = await isDeckEmbeddedInArticle(
+        [resolvedParams.deckId, deck.publicId].filter(Boolean) as string[],
+        articlePublicId
       );
     }
 
