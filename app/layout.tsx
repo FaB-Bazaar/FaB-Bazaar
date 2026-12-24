@@ -15,6 +15,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { DarkModeProvider } from '@/contexts/DarkModeContext'
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/toaster"
+import { ADSENSE_CLIENT } from "@/lib/ads/article-ads"
 import { AnalyticsListener } from "@/components/analytics/AnalyticsListener"
 import { PinchZoomPanGuard } from "@/components/PinchZoomPanGuard"
 import { Suspense } from "react"
@@ -94,6 +95,12 @@ export const metadata: Metadata = {
   },
   verification: {
     google: 'bc7f6d8de776b7f1',
+  },
+  // Tells AdSense who owns the site (needed for its site review). A plain
+  // tag: it loads no script and sets no cookie. Ads themselves are only on
+  // article pages, after consent (the ArticleAd component).
+  other: {
+    'google-adsense-account': ADSENSE_CLIENT,
   },
   icons: {
     icon: [

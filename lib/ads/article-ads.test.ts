@@ -32,6 +32,16 @@ describe('publisher id', () => {
   });
 });
 
+describe('site ownership', () => {
+  // AdSense reviews the site before serving. The ad script only loads on
+  // article pages after consent, so Google can't use it to confirm ownership;
+  // this tag in every page's head does that and loads nothing.
+  it('the root layout declares the AdSense account', () => {
+    const layout = readFileSync(join(ROOT, 'app', 'layout.tsx'), 'utf8');
+    expect(layout).toMatch(/'google-adsense-account':\s*ADSENSE_CLIENT/);
+  });
+});
+
 describe('ads are on article pages only', () => {
   const SKIP = new Set(['node_modules', '.next', '.git', 'e2e', 'web-components', 'pipeline', 'public']);
   function sourceFiles(dir: string, out: string[] = []): string[] {
