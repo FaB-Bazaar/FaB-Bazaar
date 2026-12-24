@@ -303,10 +303,11 @@ export interface IArticleService {
 
   /**
    * The article behind /articles/<author>/<slug>.
-   * @param authorUsername - The author's username, exact
+   * @param author - The author as the address writes it: any case, with or
+   *   without the internal dc_/gh_ prefix. A real username wins over a prefixed one.
    * @param slug - Article slug (unique among that author's articles)
    */
-  getArticleByAuthorAndSlug(authorUsername: string, slug: string): AsyncResult<ArticleDTO | null>;
+  getArticleByAuthorAndSlug(author: string, slug: string): AsyncResult<ArticleDTO | null>;
 
   /**
    * Every published article using a slug (usually one; two authors may share

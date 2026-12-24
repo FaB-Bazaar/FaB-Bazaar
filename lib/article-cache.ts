@@ -2,7 +2,7 @@ import { unstable_cache } from 'next/cache';
 import { articleService } from '@/lib/services';
 import type { ArticleDTO } from './services/contracts/IArticleService';
 import type { AsyncResult } from './services/contracts/common';
-import type { ArticleLookups } from './articles/public-path';
+import { authorHandle, type ArticleLookups } from './articles/public-path';
 
 /**
  * Cached wrapper for articleService.getArticleByPublicId
@@ -33,7 +33,7 @@ const findByAuthorAndSlug = (author: string, slug: string) => unstable_cache(
   async (): Promise<AsyncResult<ArticleDTO | null>> => {
     return await articleService.getArticleByAuthorAndSlug(author, slug);
   },
-  [`article-by-author-slug-${author}/${slug}`],
+  [`article-by-author-slug-${author.toLowerCase()}/${slug}`],
   { tags: ['articles-published'], revalidate: 3600 }
 )();
 
@@ -57,7 +57,7 @@ export const cachedArticleLookups: ArticleLookups<ArticleDTO> = {
     const found = data(await findByAuthorAndSlug(author, slug));
     if (!found) return null;
     const fresh = data(await getCachedArticleByPublicId(found.publicId));
-    return fresh && fresh.slug === slug && fresh.authorName === author ? fresh : null;
+    return fresh && fresh.slug === slug ? fresh : null;
   },
   byPublicId: async (publicId) => data(await getCachedArticleByPublicId(publicId)),
   publishedBySlug: async (slug) => data(await findPublishedBySlug(slug)) ?? [],
@@ -80,7 +80,7 @@ export const getCachedArticleAddresses = unstable_cache(
 
     return result.data.articles
       .filter(article => article.authorName)
-      .map(article => ({ author: article.authorName as string, slug: article.slug || article.publicId }));
+      .map(article => ({ author: authorHandle(article.authorName as string), slug: article.slug || article.publicId }));
   },
   ['article-addresses-for-static-params'],
   {

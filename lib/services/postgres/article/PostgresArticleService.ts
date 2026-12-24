@@ -318,13 +318,21 @@ export class PostgresArticleService implements IArticleService {
     }
   }
 
-  async getArticleByAuthorAndSlug(authorUsername: string, slug: string): AsyncResult<ArticleDTO | null> {
+  async getArticleByAuthorAndSlug(author: string, slug: string): AsyncResult<ArticleDTO | null> {
     try {
+      // The address carries the author without the internal dc_/gh_ prefix and
+      // in any case, so try the name as given, then with each prefix. The name
+      // as given comes first: a chosen username beats a provisional one.
+      const name = author.toLowerCase();
       const rows = await db
         .select({ article: articles, authorName: users.username })
         .from(articles)
         .innerJoin(users, eq(articles.authorId, users.id))
-        .where(and(eq(users.username, authorUsername), eq(articles.slug, slug)))
+        .where(and(
+          sql`LOWER(${users.username}) IN (${name}, ${`dc_${name}`}, ${`gh_${name}`})`,
+          eq(articles.slug, slug),
+        ))
+        .orderBy(sql`CASE WHEN LOWER(${users.username}) = ${name} THEN 0 ELSE 1 END`)
         .limit(1);
 
       if (rows.length === 0) {

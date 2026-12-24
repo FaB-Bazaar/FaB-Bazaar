@@ -54,6 +54,37 @@ describe('article slugs are per author', () => {
     expect(forA.success && forA.data?.authorName).toBe(a.username);
   });
 
+  it('finds an author by the name in the address: any case, internal dc_ prefix left off', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const c = { id: crypto.randomUUID(), username: `dc_Pre${tag}` };
+    await db.insert(users).values(c);
+    try {
+      const made = await create(c.id);
+      const clean = await service.getArticleByAuthorAndSlug(`pre${tag}`, slug);
+      const raw = await service.getArticleByAuthorAndSlug(`DC_PRE${tag}`, slug);
+      expect(clean.success && clean.data?.publicId).toBe(made.success && made.data.publicId);
+      expect(raw.success && raw.data?.publicId).toBe(made.success && made.data.publicId);
+    } finally {
+      await db.delete(users).where(eq(users.id, c.id));
+    }
+  });
+
+  it('a real username wins over a prefixed one with the same clean name', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const plain = { id: crypto.randomUUID(), username: `twin${tag}` };
+    const prefixed = { id: crypto.randomUUID(), username: `dc_twin${tag}` };
+    await db.insert(users).values([plain, prefixed]);
+    try {
+      await create(prefixed.id);
+      const mine = await create(plain.id);
+      const r = await service.getArticleByAuthorAndSlug(`twin${tag}`, slug);
+      expect(r.success && r.data?.publicId).toBe(mine.success && mine.data.publicId);
+    } finally {
+      await db.delete(users).where(eq(users.id, plain.id));
+      await db.delete(users).where(eq(users.id, prefixed.id));
+    }
+  });
+
   it('getArticleByAuthorAndSlug is null for another author', async () => {
     await create(a.id);
     const r = await service.getArticleByAuthorAndSlug('nobody-at-all', slug);

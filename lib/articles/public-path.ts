@@ -6,6 +6,18 @@
  *
  * Pure and client-safe. Cache busting lives in ./revalidate.
  */
+import { displayUsername } from '@/lib/utils/display-username';
+
+/**
+ * The author as written in an article address: the username without the
+ * internal dc_/gh_ prefix, lower-cased. The store maps it back to the account
+ * (articleService.getArticleByAuthorAndSlug), a real username winning over a
+ * prefixed one.
+ */
+export function authorHandle(username: string): string {
+  return displayUsername(username).toLowerCase();
+}
+
 export interface ArticleAddress {
   publicId: string;
   slug?: string | null;
@@ -16,7 +28,7 @@ export interface ArticleAddress {
 export function articlePath(article: ArticleAddress): string {
   // Without the author only the short link can be built; it redirects.
   if (!article.authorName) return `/articles/${article.publicId}`;
-  return fullPath(article.authorName, article.slug || article.publicId);
+  return fullPath(authorHandle(article.authorName), article.slug || article.publicId);
 }
 
 /** A URL part as typed by the reader; a part that isn't valid encoding is used as is. */
@@ -64,7 +76,7 @@ export async function resolveArticleRoute<A extends RoutedArticle>(
   const byId = await lookups.byPublicId(slug);
   if (isPublished(byId)) {
     const to = articlePath(byId);
-    return to === fullPath(author, slug) ? { kind: 'render', article: byId } : { kind: 'redirect', to, article: byId };
+    return to === fullPath(authorHandle(author), slug) ? { kind: 'render', article: byId } : { kind: 'redirect', to, article: byId };
   }
 
   return moved(slug, lookups);

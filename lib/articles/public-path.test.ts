@@ -20,6 +20,10 @@ describe('articlePath', () => {
   it('encodes an author name that is not URL-safe', () => {
     expect(articlePath(published({ authorName: 'big tex' }))).toBe('/articles/big%20tex/mechanoid-dash');
   });
+  it('drops the internal dc_/gh_ prefix and lower-cases the author', () => {
+    expect(articlePath(published({ authorName: 'dc_Heretick' }))).toBe('/articles/heretick/mechanoid-dash');
+    expect(articlePath(published({ authorName: 'gh_octo' }))).toBe('/articles/octo/mechanoid-dash');
+  });
   it('uses the public id in place of a missing slug', () => {
     expect(articlePath(published({ slug: null }))).toBe('/articles/mistercakes/pgc6-Q9iy8');
   });
@@ -52,6 +56,11 @@ describe('resolveArticleRoute (/articles/<author>/<slug>)', () => {
   it('a wrong author with a slug two people share is not found (no guessing)', async () => {
     const l = lookups([published(), published({ publicId: 'other00001', authorName: 'yeoda' })]);
     expect(await resolveArticleRoute('nobody', 'mechanoid-dash', l)).toEqual({ kind: 'notFound' });
+  });
+  it('an author with an internal prefix renders at the clean address, no redirect loop', async () => {
+    const a = published({ authorName: 'dc_Heretick', slug: null });
+    // The store finds dc_heretick for "heretick" (see getArticleByAuthorAndSlug); here only the id lookup hits.
+    expect(await resolveArticleRoute('heretick', 'pgc6-Q9iy8', lookups([a]))).toEqual({ kind: 'render', article: a });
   });
   it('an article with no slug renders at <author>/<public id>', async () => {
     const a = published({ slug: null });
