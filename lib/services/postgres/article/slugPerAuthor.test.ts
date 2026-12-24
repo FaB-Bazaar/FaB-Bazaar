@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/postgres/db';
 import { users } from '@/lib/postgres/schema';
 import { PostgresArticleService } from './PostgresArticleService';
+import { authorHandle } from '@/lib/articles/public-path';
 
 const service = new PostgresArticleService();
 let a: { id: string; username: string };
@@ -67,6 +68,30 @@ describe('article slugs are per author', () => {
     } finally {
       await db.delete(users).where(eq(users.id, c.id));
     }
+  });
+
+  it('finds an author whose username has dots, spaces and brackets by the URL-safe name', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const c = { id: crypto.randomUUID(), username: `dc_.Odd ${tag} (x).png.` };
+    await db.insert(users).values(c);
+    try {
+      const made = await create(c.id);
+      const handle = authorHandle(c.username);
+      expect(handle).toBe(`odd-${tag}-x-png`);
+      const r = await service.getArticleByAuthorAndSlug(handle, slug);
+      expect(r.success && r.data?.publicId).toBe(made.success && made.data.publicId);
+    } finally {
+      await db.delete(users).where(eq(users.id, c.id));
+    }
+  });
+
+  it('stores a hand-typed slug URL-safe, on create and on update', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const made = await service.createArticle(a.id, { title, slug: `Odd Slug: ${tag}.v2/x?`, contentType: 'strategy', sections: [] } as any);
+    expect(made.success && made.data.slug).toBe(`odd-slug-${tag}-v2-x`);
+    if (!made.success) return;
+    const upd = await service.updateArticle(made.data.publicId, a.id, { slug: `New.Name ${tag}!` });
+    expect(upd.success && upd.data.slug).toBe(`new-name-${tag}`);
   });
 
   it('a real username wins over a prefixed one with the same clean name', async () => {

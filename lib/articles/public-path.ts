@@ -6,16 +6,26 @@
  *
  * Pure and client-safe. Cache busting lives in ./revalidate.
  */
-import { displayUsername } from '@/lib/utils/display-username';
 
 /**
- * The author as written in an article address: the username without the
- * internal dc_/gh_ prefix, lower-cased. The store maps it back to the account
- * (articleService.getArticleByAuthorAndSlug), a real username winning over a
- * prefixed one.
+ * The author as written in an article address: the username lower-cased,
+ * without the internal dc_/gh_ prefix, and with everything that isn't a
+ * letter, digit or underscore (dots, spaces, brackets, slashes…) turned into
+ * single dashes — usernames like "dc_.name", "name." and "manto.png" are real.
+ *
+ * The store maps it back to the account with the SAME rule in SQL
+ * (articleService.getArticleByAuthorAndSlug) — change both together; a real
+ * username wins over a prefixed one. A name with nothing URL-safe in it keeps
+ * its own spelling (the address encodes it).
  */
 export function authorHandle(username: string): string {
-  return displayUsername(username).toLowerCase();
+  const bare = username.toLowerCase().replace(/^(dc_|gh_)/, '');
+  return bare.replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '') || bare;
+}
+
+/** A hand-typed slug made URL-safe: lower-case letters, digits and single dashes. */
+export function cleanSlug(input: string): string {
+  return input.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 export interface ArticleAddress {
@@ -88,7 +98,11 @@ export async function resolveArticleShortLink<A extends RoutedArticle>(
   lookups: ArticleLookups<A>,
 ): Promise<ArticleRoute<A>> {
   const byId = await lookups.byPublicId(param);
-  if (byId) return isPublished(byId) ? { kind: 'redirect', to: articlePath(byId), article: byId } : { kind: 'notFound' };
+  if (byId) {
+    const to = articlePath(byId);
+    // With no author on record the only address is this one: don't redirect to itself.
+    return isPublished(byId) && to !== `/articles/${param}` ? { kind: 'redirect', to, article: byId } : { kind: 'notFound' };
+  }
   return moved(param, lookups);
 }
 

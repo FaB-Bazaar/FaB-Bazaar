@@ -28,6 +28,7 @@ import type {
 } from '../../contracts/IArticleService';
 import type { AsyncResult } from '../../contracts/common';
 import { normalizeContributors } from '@/lib/articles/contributors';
+import { authorHandle, cleanSlug } from '@/lib/articles/public-path';
 
 export class PostgresArticleService implements IArticleService {
   // User article constraints
@@ -146,7 +147,7 @@ export class PostgresArticleService implements IArticleService {
       const articleId = nanoid(21);
 
       // Generate slug if not provided
-      const slug = data.slug || await this.generateSlug(data.title, authorId);
+      const slug = (data.slug && cleanSlug(data.slug)) || await this.generateSlug(data.title, authorId);
 
       // Get author name
       const author = await db
@@ -320,19 +321,22 @@ export class PostgresArticleService implements IArticleService {
 
   async getArticleByAuthorAndSlug(author: string, slug: string): AsyncResult<ArticleDTO | null> {
     try {
-      // The address carries the author without the internal dc_/gh_ prefix and
-      // in any case, so try the name as given, then with each prefix. The name
-      // as given comes first: a chosen username beats a provisional one.
+      // The address carries the author as authorHandle() writes it (no dc_/gh_
+      // prefix, punctuation as dashes). The SQL below is the same rule — change
+      // both together. A username spelled exactly as given comes first, so a
+      // chosen username beats a provisional one and the raw spelling still works.
       const name = author.toLowerCase();
+      const handle = authorHandle(author);
+      const usernameHandle = sql`TRIM(BOTH '-' FROM REGEXP_REPLACE(REGEXP_REPLACE(LOWER(${users.username}), '^(dc_|gh_)', ''), '[^a-z0-9_]+', '-', 'g'))`;
       const rows = await db
         .select({ article: articles, authorName: users.username })
         .from(articles)
         .innerJoin(users, eq(articles.authorId, users.id))
         .where(and(
-          sql`LOWER(${users.username}) IN (${name}, ${`dc_${name}`}, ${`gh_${name}`})`,
           eq(articles.slug, slug),
+          sql`(LOWER(${users.username}) = ${name} OR ${usernameHandle} = ${handle})`,
         ))
-        .orderBy(sql`CASE WHEN LOWER(${users.username}) = ${name} THEN 0 ELSE 1 END`)
+        .orderBy(sql`CASE WHEN LOWER(${users.username}) = ${name} THEN 0 ELSE 1 END`, asc(articles.createdAt))
         .limit(1);
 
       if (rows.length === 0) {
@@ -435,7 +439,7 @@ export class PostgresArticleService implements IArticleService {
       // only while the article is a draft and only when the title really
       // changed, so a published link never moves and a hand-picked slug
       // survives saves that resend the same title.
-      let newSlug = updates.slug;
+      let newSlug = updates.slug ? cleanSlug(updates.slug) : undefined;
       const titleChanged = !!updates.title && updates.title.trim() !== existing[0].title;
       if (!newSlug && titleChanged && existing[0].status !== 'published') {
         newSlug = await this.generateSlug(updates.title as string, existing[0].authorId, existing[0].id);

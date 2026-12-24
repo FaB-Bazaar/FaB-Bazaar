@@ -1,6 +1,6 @@
 // Every article, whatever its type, is read at /articles/<author>/<slug>.
 import { describe, it, expect } from 'vitest';
-import { articlePath, resolveArticleRoute, resolveArticleShortLink, type RoutedArticle } from './public-path';
+import { articlePath, authorHandle, cleanSlug, resolveArticleRoute, resolveArticleShortLink, type RoutedArticle } from './public-path';
 
 const published = (over: Partial<RoutedArticle> = {}): RoutedArticle => ({
   publicId: 'pgc6-Q9iy8', slug: 'mechanoid-dash', status: 'published', authorName: 'mistercakes', ...over,
@@ -17,8 +17,28 @@ describe('articlePath', () => {
   it('is /articles/<author>/<slug> for every content type', () => {
     expect(articlePath(published())).toBe('/articles/mistercakes/mechanoid-dash');
   });
-  it('encodes an author name that is not URL-safe', () => {
-    expect(articlePath(published({ authorName: 'big tex' }))).toBe('/articles/big%20tex/mechanoid-dash');
+  // Real usernames: dots at either end, file-like endings, spaces, brackets.
+  it.each([
+    ['dc_.surfinbird69', 'surfinbird69'],
+    ['dc_immortalbill.', 'immortalbill'],
+    ['dc_manto.png', 'manto-png'],
+    ['dc_charles_e._cheese', 'charles_e-_cheese'],
+    ['Edenjin (Jev)', 'edenjin-jev'],
+    ['The Magic Order', 'the-magic-order'],
+    ['master.ponch', 'master-ponch'],
+    ['a/b?c#d%e', 'a-b-c-d-e'],
+  ])('author %s is written %s: letters, digits, _ and - only', (username, handle) => {
+    expect(authorHandle(username)).toBe(handle);
+    expect(articlePath(published({ authorName: username }))).toBe(`/articles/${handle}/mechanoid-dash`);
+  });
+  it('a name with nothing URL-safe in it keeps its own spelling, encoded', () => {
+    expect(articlePath(published({ authorName: '日本' }))).toBe(`/articles/${encodeURIComponent('日本')}/mechanoid-dash`);
+  });
+  it('a hand-typed slug is made URL-safe', () => {
+    expect(cleanSlug('  My Deck: v2.0 (final)/draft? ')).toBe('my-deck-v2-0-final-draft');
+    expect(cleanSlug('mech-specs-maxx')).toBe('mech-specs-maxx');
+    expect(cleanSlug('2026-02-03')).toBe('2026-02-03');
+    expect(cleanSlug('...')).toBe('');
   });
   it('drops the internal dc_/gh_ prefix and lower-cases the author', () => {
     expect(articlePath(published({ authorName: 'dc_Heretick' }))).toBe('/articles/heretick/mechanoid-dash');
@@ -83,6 +103,11 @@ describe('resolveArticleShortLink (/articles/<id>, the links shared before)', ()
     const a = published();
     expect(await resolveArticleShortLink('mechanoid-dash', lookups([a])))
       .toEqual({ kind: 'redirect', to: '/articles/mistercakes/mechanoid-dash', article: a });
+  });
+  it('never redirects a short link to itself', async () => {
+    // No author on record: the only address that can be built is the short link.
+    expect(await resolveArticleShortLink('pgc6-Q9iy8', lookups([published({ authorName: undefined })])))
+      .toEqual({ kind: 'notFound' });
   });
   it('is not found for a draft, an unknown id, or a slug two authors share', async () => {
     expect(await resolveArticleShortLink('pgc6-Q9iy8', lookups([published({ status: 'draft' })]))).toEqual({ kind: 'notFound' });
