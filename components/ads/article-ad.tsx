@@ -56,7 +56,10 @@ export function ArticleAd() {
   if (!show) return null
 
   return (
-    <>
+    // Google marks a slot it has no ad for as unfilled; the bar and the space
+    // kept for it then disappear, so readers never get an empty strip. Hidden
+    // only AFTER that answer: a slot with no size is never requested at all.
+    <div className="has-[ins[data-ad-status=unfilled]]:hidden">
       {/* Keeps the end of the page clear of the pinned bar. */}
       <div aria-hidden="true" className="h-[66px] sm:h-[106px]" />
       <aside
@@ -77,6 +80,6 @@ export function ArticleAd() {
           )}
         </div>
       </aside>
-    </>
+    </div>
   )
 }

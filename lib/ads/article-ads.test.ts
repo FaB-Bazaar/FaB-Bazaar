@@ -32,6 +32,15 @@ describe('publisher id', () => {
   });
 });
 
+describe('an empty ad slot', () => {
+  // Behaviour is pinned in a real browser (e2e/regression/article-ad.spec.ts);
+  // this keeps the rule from being dropped in a refactor.
+  it('the ad hides itself when Google marks the slot unfilled', () => {
+    const src = readFileSync(join(ROOT, 'components', 'ads', 'article-ad.tsx'), 'utf8');
+    expect(src).toContain('has-[ins[data-ad-status=unfilled]]:hidden');
+  });
+});
+
 describe('site ownership', () => {
   // AdSense reviews the site before serving. The ad script only loads on
   // article pages after consent, so Google can't use it to confirm ownership;
