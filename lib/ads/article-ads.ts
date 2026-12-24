@@ -1,5 +1,5 @@
 // lib/ads/article-ads.ts — Google AdSense runs on article pages and nowhere
-// else. Pure and client-safe; the one mount point is app/articles/[publicId].
+// else. Pure and client-safe; the one mount point is app/articles/[slug].
 
 /** Must match public/ads.txt (pinned in article-ads.test.ts). */
 export const ADSENSE_PUBLISHER_ID = 'pub-8256117741560128';

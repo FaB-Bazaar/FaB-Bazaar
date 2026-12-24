@@ -55,7 +55,7 @@ describe('ads are on article pages only', () => {
         if (/googlesyndication|adsbygoogle/.test(src)) loaders.push(rel);
       }
     }
-    expect(mounts).toEqual(['app/articles/[publicId]/page.tsx']);
+    expect(mounts).toEqual(['app/articles/[slug]/page.tsx']);
     expect(loaders).toEqual(['components/ads/article-ad.tsx']);
   });
 });

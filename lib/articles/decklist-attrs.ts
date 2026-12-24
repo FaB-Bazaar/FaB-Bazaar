@@ -1,6 +1,6 @@
 /**
  * Attributes for an article's `decklist-block` section → <fab-decklist-block>.
- * Shared by /articles/[publicId] and /heroes/[publicId]. A section may carry a
+ * Used by /articles/[slug]. A section may carry a
  * `snapshot` (the list frozen when the article was written); the block shows
  * it first and loads the live deck (`deckId`) only on request.
  */

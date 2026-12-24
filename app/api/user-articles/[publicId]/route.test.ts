@@ -130,10 +130,9 @@ describe('error mapping', () => {
 });
 
 describe('publish-time cache revalidation', () => {
-  // A hero article is served from /heroes/<publicId>, not /articles/<publicId>.
-  // Busting only the latter leaves the real page holding a stale ISR entry —
-  // which, for a freshly published article, is the 404 rendered while it was
-  // still a draft.
+  // Every article is read at /articles/<slug>; old /heroes/<id> links redirect
+  // there. Publishing drops the whole route — a stale entry would be the 404
+  // rendered while the article was still a draft.
   const publish = async (contentType: string) => {
     setAuth();
     mockGet.mockResolvedValue(existingArticle({ contentType }) as any);
@@ -146,22 +145,10 @@ describe('publish-time cache revalidation', () => {
     return vi.mocked(revalidatePath).mock.calls.map(c => c[0]);
   };
 
-  it('busts the /heroes path when publishing a hero article', async () => {
-    const paths = await publish('hero');
+  it.each(['hero', 'strategy'])('drops the cached reader pages when publishing a %s article', async (type) => {
+    const paths = await publish(type);
 
-    expect(paths).toContain(`/heroes/${PUBLIC_ID}`);
-  });
-
-  it('busts the /articles path when publishing a non-hero article', async () => {
-    const paths = await publish('strategy');
-
-    expect(paths).toContain(`/articles/${PUBLIC_ID}`);
-  });
-
-  it('does not bust the wrong public path for a hero article', async () => {
-    const paths = await publish('hero');
-
-    expect(paths).not.toContain(`/articles/${PUBLIC_ID}`);
+    expect(paths).toContain('/articles/[slug]');
   });
 
   it('still refreshes the guides index on publish', async () => {

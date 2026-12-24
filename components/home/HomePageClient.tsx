@@ -7,9 +7,11 @@ import { Input } from "@/components/ui/input"
 import { ArrowRight, Search, MapPin, BookOpen, MessageCircle, Trophy, PlayCircle } from "lucide-react"
 import { useEffect, useState, useRef } from "react"
 import { FeaturedCardsCarousel } from "@/components/shared/FeaturedCardsCarousel"
+import { articlePath } from "@/lib/articles/public-path"
 
 interface PublicArticle {
   publicId: string;
+  slug?: string | null;
   title: string;
   subtitle?: string;
   image?: string;
@@ -201,7 +203,7 @@ export default function HomePageClient({ articles, spoilerSet }: HomePageClientP
               {articles.map((article) => (
                 <Link
                   key={article.publicId}
-                  href={`/articles/${article.publicId}`}
+                  href={articlePath(article)}
                   className="group flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
                 >
                   <div className="w-12 h-12 rounded overflow-hidden shrink-0 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-600">

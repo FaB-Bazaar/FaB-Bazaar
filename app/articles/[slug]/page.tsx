@@ -2,29 +2,35 @@ import { MDXRemote } from 'next-mdx-remote/rsc';
 import { ARTICLE_MDX_OPTIONS } from '@/lib/articles/mdx-options';
 import { decklistBlockAttrs } from '@/lib/articles/decklist-attrs';
 import { comboTurnBlockAttrs } from '@/lib/articles/combo-turn';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 
-// --- SERVICE IMPORTS ---
-import { articleService } from '@/lib/services';
+// --- SERVICE LAYER IMPORT ---
+import { printingsService } from '@/lib/services';
+import { getCachedArticleByPublicId, getCachedArticleBySlug, getCachedArticleSlugs } from '@/lib/article-cache';
+import { articlePath, resolveArticleRoute } from '@/lib/articles/public-path';
+import type { ArticleDTO } from '@/lib/services/contracts/IArticleService';
 
 // --- SECURITY: HTML SANITIZATION ---
 import { createSafeInnerHTML } from '@/lib/sanitize-html';
 
-// --- COMPONENT IMPORTS (These remain the same) ---
+// --- CO-AUTHOR CREDITS ---
+import { contributorsToMetadataAuthors } from '@/lib/articles/contributors';
+import type { ArticleContributorDTO } from '@/lib/services/contracts/IArticleService';
+
+// --- COMPONENT IMPORTS ---
 import HeroCard from '@/components/heroes/HeroCard';
 import InlineCard from '@/components/heroes/InlineCard';
-import CardGrid from '@/components/heroes/CardGrid';
-import CardCarousel from '@/components/heroes/CardCarousel';
-import CardRow from '@/components/heroes/CardRow';
+import CardGrid from '@/components/heroes/CardGrid'; 
+import CardCarousel from '@/components/heroes/CardCarousel'; 
+import CardRow from '@/components/heroes/CardRow'; 
 import Callout from '@/components/heroes/Callout';
+import OpportunityCard from '@/components/heroes/OpportunityCard';
+import SpotlightCard from '@/components/heroes/SpotlightCard';
 import ResourceLinks from '@/components/heroes/ResourceLinks';
 import FeaturedVideo from '@/components/heroes/FeaturedVideo';
 import CreatorSpotlight, { SpotlightHeader, SpotlightLinks, SpotlightLink } from '@/components/heroes/CreatorSpotlight';
 import WhoHasDropdown from '@/components/shared/WhoHasDropdown';
-import OpportunityCard from '@/components/heroes/OpportunityCard';
-import SpotlightCard from '@/components/heroes/SpotlightCard';
-
 import ClientHeroCard from '@/components/heroes/ClientHeroCard';
 import InteractiveCardWrapper from '@/components/heroes/InteractiveCardWrapper';
 
@@ -34,10 +40,9 @@ import { AffiliateDisclosure } from '@/components/tracking/AffiliateDisclosure';
 // Add the FeaturedCardsCarousel component
 import { FeaturedCardsCarousel } from '@/components/shared/FeaturedCardsCarousel';
 
-// Add ad components
+import { ArticleAd } from "@/components/ads/article-ad";
 import { ShareButton } from "@/components/shared/ShareButton";
 
-// Add it to your components object:
 const components = {
   HeroCard, InlineCard, CardGrid, CardCarousel, CardRow, Callout,
   ResourceLinks, FeaturedVideo, CreatorSpotlight, SpotlightHeader,
@@ -46,6 +51,25 @@ const components = {
 
 // ISR: Cache pages for 1 hour to reduce serverless instance count
 export const revalidate = 3600;
+
+// Every article, of every type, is read at /articles/<slug>. An old public-id
+// link (/articles/<id>, and /heroes/<id> via its own redirect) lands here too
+// and is sent on to the slug.
+function resolveArticle(param: string) {
+  const data = (r: { success: boolean; data?: ArticleDTO | null }) => (r.success ? r.data ?? null : null);
+  return resolveArticleRoute<ArticleDTO>(param, {
+    // The slug lookup only finds the article; the copy that is served comes
+    // from the by-id cache, so the page carries the article's own cache tag
+    // and an edit, unpublish or delete drops it at once.
+    bySlug: async (slug) => {
+      const found = data(await getCachedArticleBySlug(slug));
+      if (!found) return null;
+      const fresh = data(await getCachedArticleByPublicId(found.publicId));
+      return fresh && fresh.slug === slug ? fresh : null;
+    },
+    byPublicId: async (id) => data(await getCachedArticleByPublicId(id)),
+  });
+}
 
 // Pre-roll a buylist-block section server-side so the priced list is in the
 // HTML (first paint + SEO). Ownership stays client-side: this page is
@@ -73,66 +97,67 @@ async function prerollBuylist(tiers: any[]): Promise<string | null> {
   }
 }
 
-// Helper function to fetch carousel card data
-async function fetchCarouselCards(cards: any[]) {
-  const printingIds = cards.map((c) => c.printingId).filter(Boolean);
+// Helper function to fetch carousel card data using service layer
+async function fetchCarouselCards(cards: { printingId: string; caption?: string }[]) {
+  if (!cards || cards.length === 0) return [];
+
+  const printingIds = cards.map(c => c.printingId).filter(Boolean);
   if (printingIds.length === 0) return [];
 
-  const { printingsService } = await import('@/lib/services');
-  const result = await printingsService.searchPrintings({ printingIds }, {});
-  if (!result.success) return [];
+  // Use service layer directly instead of HTTP fetch (avoids SSR issues)
+  const result = await printingsService.getPrintingsByIds(printingIds);
 
-  const printingMap = new Map(
-    result.data.printings.map((p: any) => [p.printing_id, p])
-  );
+  if (!result.success || !result.data?.printings || result.data.printings.length === 0) {
+    console.error('[CardCarousel] Failed to fetch cards:', result.error);
+    return [];
+  }
 
-  return cards
-    .map((card) => {
-      const printing = printingMap.get(card.printingId);
-      if (!printing) return null;
-      return {
-        printing_id: printing.printing_id,
-        card_unique_id: printing.card_unique_id,
-        name: card.name || printing.display_name || printing.name,
-        set: printing.set,
-        collector_number: printing.collector_number,
-        edition: printing.edition,
-        foiling: printing.foiling,
-        rarity: printing.rarity,
-        is_extended_art: printing.is_extended_art,
-        tcgplayer_url: printing.tcgplayer_url,
-        tcg_low: printing.tcg_low,
-        tcg_market: printing.tcg_low || printing.tcg_market,
-        image_url: printing.image_url,
-        caption: card.caption,
-      };
-    })
-    .filter(Boolean);
+  // Map service data to carousel format, preserving captions from original cards
+  return result.data.printings.map((printing) => {
+    const originalCard = cards.find(c => c.printingId === printing.printing_id);
+    return {
+      printing_id: printing.printing_id,
+      card_unique_id: printing.card_unique_id,
+      name: printing.name,
+      set: printing.set,
+      collector_number: printing.collector_number,
+      edition: printing.edition,
+      foiling: printing.foiling,
+      rarity: printing.rarity,
+      is_extended_art: (printing as any).is_extended_art,
+      tcgplayer_url: printing.tcgplayer_url,
+      tcg_low: printing.tcg_low,
+      tcg_market: printing.tcg_market,
+      image_url: printing.image_url,
+      caption: originalCard?.caption,
+    };
+  });
 }
 
-// ============================================================================
-// generateMetadata Function (Now uses article service)
-// ============================================================================
-export async function generateMetadata({ params }: { params: { publicId: string } }): Promise<Metadata> {
-  const { publicId } = await params;
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
 
-  const result = await articleService.getArticleByPublicId(publicId);
-
-  if (!result.success || !result.data || result.data.status !== 'published' || result.data.contentType !== 'hero') {
+  const route = await resolveArticle(slug);
+  // An old public-id link is redirected by the page, but it still gets the
+  // article's title and image so a link shared long ago previews properly.
+  if (route.kind === 'notFound') {
     return { title: 'Not Found' };
   }
 
-  const article = result.data;
+  const article = route.article;
   const { title, subtitle, image } = article;
-  const url = `https://fabbazaar.app/heroes/${publicId}`;
+  const url = `${process.env.NEXT_PUBLIC_APP_URL}${articlePath(article)}`;
+  const metadataAuthors = contributorsToMetadataAuthors(article.contributors);
 
   const ogImageUrl = image
     ? `https://imagedelivery.net/jR5MG4_30kkyiS4RKxXOPg/${image}/public`
-    : `https://fabbazaar.app/api/og?title=${encodeURIComponent(title || '')}`;
+    : `${process.env.NEXT_PUBLIC_APP_URL}/api/og?title=${encodeURIComponent(title || '')}`;
 
   return {
     title: title,
     description: subtitle,
+    alternates: { canonical: url },
+    ...(metadataAuthors.length > 0 ? { authors: metadataAuthors } : {}),
     openGraph: {
       title: title,
       description: subtitle,
@@ -149,19 +174,14 @@ export async function generateMetadata({ params }: { params: { publicId: string 
   };
 }
 
-// ============================================================================
-// Main Page Component (Now uses article service)
-// ============================================================================
-export default async function HeroArticlePage({ params }: { params: { publicId: string } }) {
-  const { publicId } = await params;
+export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
 
-  const result = await articleService.getArticleByPublicId(publicId);
+  const route = await resolveArticle(slug);
+  if (route.kind === 'redirect') redirect(route.to);
+  if (route.kind === 'notFound') notFound();
 
-  if (!result.success || !result.data || result.data.status !== 'published' || result.data.contentType !== 'hero') {
-    notFound();
-  }
-
-  const articleDoc = result.data;
+  const articleDoc = route.article;
 
   // Pre-fetch all carousel data
   const carouselDataMap = new Map();
@@ -189,16 +209,30 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
           {articleDoc.subtitle && (
             <p className="lead text-lg text-slate-600 dark:text-slate-400">{articleDoc.subtitle}</p>
           )}
+          {/* Co-author credits (contributors JSONB, migration 0098) */}
+          {(articleDoc.contributors?.length ?? 0) > 0 && (
+            <div className="not-prose mb-2">
+              {(articleDoc.contributors as ArticleContributorDTO[]).map((contributor, i) => (
+                <div
+                  key={i}
+                  dangerouslySetInnerHTML={createSafeInnerHTML('fab-byline', {
+                    role: contributor.role,
+                    name: contributor.name,
+                    link: contributor.link,
+                  })}
+                />
+              ))}
+            </div>
+          )}
           <div className="not-prose flex items-center gap-2 mb-4">
-            <ShareButton url={`https://fabbazaar.app/heroes/${publicId}`} />
+            <ShareButton url={`https://fabbazaar.app${articlePath(articleDoc)}`} />
           </div>
           <hr />
 
-          {/* --- THE NEW RENDER LOGIC for structured content --- */}
+          {/* Section renderer with all section types */}
           {(articleDoc.sections || []).map((section: any, index: number) => {
             switch (section.type) {
               case 'text':
-                // For 'text' blocks, we use MDXRemote to process Markdown and inline components
                 return <MDXRemote key={index} source={section.content} components={components} options={ARTICLE_MDX_OPTIONS} />;
 
               case 'card-carousel':
@@ -206,10 +240,44 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return carouselCards.length > 0 ? (
                   <FeaturedCardsCarousel key={index} cards={carouselCards} />
                 ) : null;
+
+              case 'callout':
+                return (
+                  <div
+                    key={index}
+                    className="not-prose"
+                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-callout', {
+                      title: section.title,
+                      text: section.text,
+                      'link-href': section.linkHref,
+                      'link-text': section.linkText,
+                    })}
+                  />
+                );
+
+              case 'opportunity-card':
+                const priceChangeJson = section.priceChange
+                  ? JSON.stringify(section.priceChange)
+                  : '';
+                return (
+                  <div
+                    key={index}
+                    className="not-prose"
+                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-opportunity-card', {
+                      'printing-id': section.printingId,
+                      reason: section.reason,
+                      confidence: section.confidence,
+                      'price-change': priceChangeJson,
+                      note: section.note,
+                    })}
+                  />
+                );
+
               case 'video':
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-video', {
                       'video-id': section.videoId,
                       title: section.title,
@@ -232,40 +300,11 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                   </CreatorSpotlight>
                 );
 
-              case 'callout':
-                return (
-                  <div
-                    key={index}
-                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-callout', {
-                      title: section.title,
-                      text: section.text,
-                      'link-href': section.linkHref,
-                      'link-text': section.linkText,
-                    })}
-                  />
-                );
-
-              case 'opportunity-card':
-                const heroPriceChangeJson = section.priceChange
-                  ? JSON.stringify(section.priceChange)
-                  : '';
-                return (
-                  <div
-                    key={index}
-                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-opportunity-card', {
-                      'printing-id': section.printingId,
-                      reason: section.reason || 'underpriced',
-                      confidence: section.confidence || 'medium',
-                      'price-change': heroPriceChangeJson,
-                      note: section.note,
-                    })}
-                  />
-                );
-
               case 'spotlight-card':
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-spotlight-card', {
                       'printing-id': section.printingId,
                       title: section.title,
@@ -278,6 +317,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-intro', {
                       text: section.text,
                       tags: section.tags,
@@ -289,6 +329,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-byline', {
                       role: section.role,
                       name: section.name,
@@ -301,6 +342,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-section-header', {
                       title: section.title,
                       subtitle: section.subtitle,
@@ -313,6 +355,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-key-takeaways', {
                       title: section.title || 'Key Takeaways',
                       items: section.items,
@@ -321,23 +364,25 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 );
 
               case 'match-report':
-                const heroSideboardCardsJson = section.sideboardCards?.length > 0
+                const sideboardCardsJson = section.sideboardCards?.length > 0
                   ? JSON.stringify(section.sideboardCards)
                   : '';
+                const matchReportHtml = createSafeInnerHTML('fab-match-report', {
+                  round: section.round,
+                  opponent: section.opponent,
+                  hero: section.hero,
+                  'hero-printing-id': section.heroPrintingId,
+                  result: section.result,
+                  record: section.record,
+                  summary: section.summary,
+                  sideboard: section.sideboard,
+                  'sideboard-cards': sideboardCardsJson,
+                });
                 return (
                   <div
                     key={index}
-                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-match-report', {
-                      round: section.round,
-                      opponent: section.opponent,
-                      hero: section.hero,
-                      'hero-printing-id': section.heroPrintingId,
-                      result: section.result,
-                      record: section.record,
-                      summary: section.summary,
-                      sideboard: section.sideboard,
-                      'sideboard-cards': heroSideboardCardsJson,
-                    })}
+                    className="not-prose"
+                    dangerouslySetInnerHTML={matchReportHtml}
                   />
                 );
 
@@ -345,6 +390,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-combo-turn', comboTurnBlockAttrs(section))}
                   />
                 );
@@ -353,7 +399,8 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
-                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-decklist-block', decklistBlockAttrs(section, { heroPublicId: articleDoc.publicId }))}
+                    className="not-prose"
+                    dangerouslySetInnerHTML={createSafeInnerHTML('fab-decklist-block', decklistBlockAttrs(section, { articlePublicId: articleDoc.publicId }))}
                   />
                 );
 
@@ -361,6 +408,7 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
                 return (
                   <div
                     key={index}
+                    className="not-prose"
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-buylist-block', {
                       tiers: JSON.stringify(section.tiers || []),
                       // heading, not title: a title attribute renders as a
@@ -380,27 +428,13 @@ export default async function HeroArticlePage({ params }: { params: { publicId: 
         </article>
       </div>
 
-      {/* Desktop Video-Capable Ad - Shows at bottom on desktop only */}
-
-      {/* Mobile Anchor Ad - Shows at bottom on mobile only */}
+      {/* The only ad on the site: articles, advertising-cookie opt-in, never for supporters */}
+      <ArticleAd />
     </>
   );
 }
 
-// ============================================================================
-// generateStaticParams Function (Now uses article service)
-// ============================================================================
 export async function generateStaticParams() {
-  const result = await articleService.listArticles(
-    { status: 'published', contentType: 'hero' },
-    { sort: { createdAt: -1 } }
-  );
-
-  if (!result.success) {
-    return [];
-  }
-
-  return result.data.articles.map(article => ({
-    publicId: article.publicId,
-  }));
+  const slugs = await getCachedArticleSlugs();
+  return slugs.map(slug => ({ slug }));
 }

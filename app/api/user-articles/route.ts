@@ -1,6 +1,7 @@
 // app/api/user-articles/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
+import { revalidateArticlePages } from '@/lib/articles/revalidate';
 import { articleService } from '@/lib/services';
 import { revalidatePath } from 'next/cache';
 
@@ -135,8 +136,7 @@ export async function POST(request: NextRequest) {
 
     // If published, revalidate public pages
     if (result.data.status === 'published') {
-      revalidatePath('/guides');
-      revalidatePath(`/articles/${result.data.publicId}`);
+      revalidateArticlePages();
     }
 
     return NextResponse.json(

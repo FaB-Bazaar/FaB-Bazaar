@@ -4,7 +4,7 @@
 import { articleService, userService } from '@/lib/services';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { auth } from "@/auth";
-import { publicArticlePath } from '@/lib/articles/public-path';
+import { revalidateArticlePages } from '@/lib/articles/revalidate';
 // IArticle import removed (MongoDB model, 2026-03-22) — fields inlined below
 type ArticlePayload = {
   title?: string;
@@ -205,15 +205,8 @@ export async function updateArticle(articleId: string, payload: ArticlePayload) 
       });
     }
 
-    revalidatePath('/guides');
-    // Revalidate by slug (legacy path, if used)
-    revalidatePath(`/${result.data.contentType === 'hero' ? 'heroes' : 'articles'}/${result.data.slug}`);
-    // Revalidate by publicId — heroes pages use /heroes/[publicId] as the canonical URL
-    revalidatePath(`/${result.data.contentType === 'hero' ? 'heroes' : 'articles'}/${result.data.publicId}`);
-
-    // Invalidate Data Cache
+    revalidateArticlePages();
     revalidateTag(`article-${result.data.publicId}`);
-    revalidateTag('articles-published');
 
     console.log("=== UPDATE ARTICLE DEBUG END ===");
     // Don't return the full article - just success status to avoid serialization issues
@@ -226,21 +219,13 @@ export async function updateArticle(articleId: string, payload: ArticlePayload) 
   }
 }
 
-// Updated to use publicId instead of slug (2026-02)
-export async function revalidateArticle(publicId: string, contentType: string) {
-  const path = publicArticlePath(publicId, contentType);
+export async function revalidateArticle(publicId: string, _contentType?: string) {
+  const path = '/articles/[slug]';
 
   try {
-    console.log(`Attempting to revalidate: ${path}`);
-
-    // Invalidate ISR cache (rendered pages)
-    revalidatePath(path);
-
-    // Invalidate Data Cache (article data)
+    revalidateArticlePages();
     revalidateTag(`article-${publicId}`);
-    revalidateTag('articles-published');
 
-    console.log(`Successfully revalidated path and cache tags for: ${path}`);
     return { success: true };
   } catch (error) {
     console.error(`Revalidation failed for ${path}:`, error);
@@ -346,12 +331,8 @@ export async function deleteArticle(articleId: string) {
     revalidatePath('/admin/articles');
 
     // Revalidate the public page (in case it was published)
-    revalidatePath(publicArticlePath(publicId, contentType));
-    revalidatePath('/guides');
-
-    // Invalidate Data Cache
+    revalidateArticlePages();
     revalidateTag(`article-${publicId}`);
-    revalidateTag('articles-published');
 
     return { success: true };
   } catch (error) {
@@ -444,10 +425,7 @@ export async function updateArticleContentType(
 
     // Revalidate pages
     revalidatePath('/admin/articles');
-    revalidatePath('/guides');
-    // Revalidate old and new public paths
-    revalidatePath(`/${oldContentType === 'hero' ? 'heroes' : 'articles'}/${oldSlug}`);
-    revalidatePath(`/${newContentType === 'hero' ? 'heroes' : 'articles'}/${oldSlug}`);
+    revalidateArticlePages();
 
     return { success: true };
   } catch (error) {

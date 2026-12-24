@@ -1,7 +1,7 @@
 // app/api/articles/import/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from "@/auth";
-import { revalidatePath } from 'next/cache';
+import { revalidateArticlePages } from '@/lib/articles/revalidate';
 import { articleService } from '@/lib/services';
 
 /**
@@ -99,9 +99,7 @@ export async function POST(req: NextRequest) {
 
     // Revalidate paths if published
     if (newArticle.status === 'published') {
-      const path = `/${contentType === 'hero' ? 'heroes' : 'articles'}/${newArticle.slug}`;
-      revalidatePath(path);
-      revalidatePath('/guides');
+      revalidateArticlePages();
     }
 
     return NextResponse.json({

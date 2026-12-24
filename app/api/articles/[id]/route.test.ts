@@ -91,22 +91,13 @@ describe('PATCH /api/articles/[id] — revalidation after a section edit', () =>
     return vi.mocked(revalidatePath).mock.calls.map(c => c[0]);
   };
 
-  it('busts the hero page keyed by publicId, not slug', async () => {
-    const paths = await editSection('hero');
+  // Every article is read at /articles/<slug>; old /heroes/<id> links
+  // redirect there. The whole route is dropped, whatever the type.
+  it.each(['hero', 'strategy'])('drops the cached reader pages for a %s article', async (type) => {
+    const paths = await editSection(type);
 
-    expect(paths).toContain(`/heroes/${PUBLIC_ID}`);
-  });
-
-  it('never revalidates a slug-keyed path, which no route serves', async () => {
-    const paths = await editSection('hero');
-
-    expect(paths).not.toContain('/heroes/teklovossen-buylist');
-  });
-
-  it('busts the articles page for a non-hero article', async () => {
-    const paths = await editSection('strategy');
-
-    expect(paths).toContain(`/articles/${PUBLIC_ID}`);
+    expect(paths).toContain('/articles/[slug]');
+    expect(paths).toContain('/guides');
   });
 });
 

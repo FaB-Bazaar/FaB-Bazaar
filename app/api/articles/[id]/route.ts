@@ -1,7 +1,6 @@
 // app/api/articles/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
-import { publicArticlePath } from '@/lib/articles/public-path';
+import { revalidateArticlePages } from '@/lib/articles/revalidate';
 import { isLegacyHexId } from '@/lib/articles/legacy-id';
 import { authenticateRequest as multiAuthRequest } from '@/lib/auth/multi-auth';
 import { articleService, userService } from '@/lib/services';
@@ -299,12 +298,9 @@ export async function PATCH(
 
     const updatedArticle = result.data;
 
-    // Revalidate the article's public page if published. Keyed by publicId —
-    // the public routes resolve by publicId, so a slug-keyed path revalidates
-    // a URL nothing serves and leaves the real page stale.
+    // Drop the cached reader pages if published.
     if (updatedArticle.status === 'published') {
-      revalidatePath(publicArticlePath(updatedArticle.publicId, updatedArticle.contentType));
-      revalidatePath('/guides');
+      revalidateArticlePages();
     }
 
     return NextResponse.json({

@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/comp
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { articlePath } from '@/lib/articles/public-path';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   ArrowRight,
@@ -101,7 +102,7 @@ function getContentTypeBadge(contentType: string): { label: string; className: s
 // Article Card Component
 function ArticleCard({ article }: { article: EnrichedArticle }) {
   const badge = getContentTypeBadge(article.contentType);
-  const href = article.contentType === 'hero' ? `/heroes/${article.publicId}` : `/articles/${article.publicId}`;
+  const href = articlePath(article);
   const authorInitial = (article.author.username || article.author.discordUsername || 'A').charAt(0).toUpperCase();
 
   return (
@@ -258,7 +259,7 @@ export function GuidesContent({ articles }: GuidesContentProps) {
   const featuredBadge = featuredArticle ? getContentTypeBadge(featuredArticle.contentType) : null;
   const featuredIdentifier = featuredArticle?.publicId || '';
   const featuredHref = featuredArticle
-    ? (featuredArticle.contentType === 'hero' ? `/heroes/${featuredArticle.publicId}` : `/articles/${featuredArticle.publicId}`)
+    ? articlePath(featuredArticle)
     : '';
   const featuredAuthorInitial = featuredArticle
     ? (featuredArticle.author.username || featuredArticle.author.discordUsername || 'A').charAt(0).toUpperCase()

@@ -54,6 +54,7 @@ export default async function HomePage() {
   const printingImageUrls = await resolveArticleImageUrls(rawArticles.map((a) => a.image));
   const articles = rawArticles.map((a) => ({
     publicId: a.publicId,
+    slug: a.slug,
     title: a.title,
     subtitle: a.subtitle,
     image: resolveArticleImageUrl(a.image, printingImageUrls) ?? undefined,

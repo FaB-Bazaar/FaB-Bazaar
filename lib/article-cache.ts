@@ -25,10 +25,22 @@ export const getCachedArticleByPublicId = (publicId: string) => unstable_cache(
 )();
 
 /**
- * Cached wrapper for generateStaticParams
- * Returns only publicIds to avoid over-fetching
+ * Cached lookup by slug — the address readers use (/articles/<slug>).
+ * Tagged only with articles-published (the public id isn't known up front).
  */
-export const getCachedArticlePublicIds = unstable_cache(
+export const getCachedArticleBySlug = (slug: string) => unstable_cache(
+  async (): Promise<AsyncResult<ArticleDTO | null>> => {
+    return await articleService.getArticleBySlug(slug);
+  },
+  [`article-by-slug-${slug}`],
+  { tags: ['articles-published'], revalidate: 3600 }
+)();
+
+/**
+ * Cached wrapper for generateStaticParams: the address of every published
+ * article, of every content type.
+ */
+export const getCachedArticleSlugs = unstable_cache(
   async () => {
     const result = await articleService.listArticles(
       { status: 'published' },
@@ -39,12 +51,9 @@ export const getCachedArticlePublicIds = unstable_cache(
       return [];
     }
 
-    // Filter out hero articles (they use /heroes route)
-    return result.data.articles
-      .filter(article => article.contentType !== 'hero')
-      .map(article => article.publicId);
+    return result.data.articles.map(article => article.slug || article.publicId);
   },
-  ['article-publicIds-for-static-params'],
+  ['article-slugs-for-static-params'],
   {
     tags: ['articles-published'],
     revalidate: 3600,

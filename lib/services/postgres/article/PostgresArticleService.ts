@@ -377,10 +377,14 @@ export class PostgresArticleService implements IArticleService {
         return { success: false, error: 'Access denied' };
       }
 
-      // Generate new slug if title changed
+      // The slug is the public address (/articles/<slug>): it follows the title
+      // only while the article is a draft and only when the title really
+      // changed, so a published link never moves and a hand-picked slug
+      // survives saves that resend the same title.
       let newSlug = updates.slug;
-      if (!newSlug && updates.title) {
-        newSlug = await this.generateSlug(updates.title, existing[0].id);
+      const titleChanged = !!updates.title && updates.title.trim() !== existing[0].title;
+      if (!newSlug && titleChanged && existing[0].status !== 'published') {
+        newSlug = await this.generateSlug(updates.title as string, existing[0].id);
       }
 
       const updateFields: any = { updatedAt: new Date() };
