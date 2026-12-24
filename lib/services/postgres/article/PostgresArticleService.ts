@@ -67,9 +67,10 @@ export class PostgresArticleService implements IArticleService {
   }
 
   /**
-   * Generate unique slug from title
+   * Generate a slug from a title, unique among this author's articles
+   * (/articles/<author>/<slug> — two authors may share one).
    */
-  private async generateSlug(baseName: string, excludeId?: string): Promise<string> {
+  private async generateSlug(baseName: string, authorId: string, excludeId?: string): Promise<string> {
     let baseSlug = baseName
       .trim()
       .toLowerCase()
@@ -87,8 +88,8 @@ export class PostgresArticleService implements IArticleService {
 
     while (true) {
       const conditions = excludeId
-        ? and(eq(articles.slug, slug), sql`${articles.id} != ${excludeId}`)
-        : eq(articles.slug, slug);
+        ? and(eq(articles.authorId, authorId), eq(articles.slug, slug), sql`${articles.id} != ${excludeId}`)
+        : and(eq(articles.authorId, authorId), eq(articles.slug, slug));
 
       const existing = await db
         .select({ id: articles.id })
@@ -145,7 +146,7 @@ export class PostgresArticleService implements IArticleService {
       const articleId = nanoid(21);
 
       // Generate slug if not provided
-      const slug = data.slug || await this.generateSlug(data.title);
+      const slug = data.slug || await this.generateSlug(data.title, authorId);
 
       // Get author name
       const author = await db
@@ -317,6 +318,51 @@ export class PostgresArticleService implements IArticleService {
     }
   }
 
+  async getArticleByAuthorAndSlug(authorUsername: string, slug: string): AsyncResult<ArticleDTO | null> {
+    try {
+      const rows = await db
+        .select({ article: articles, authorName: users.username })
+        .from(articles)
+        .innerJoin(users, eq(articles.authorId, users.id))
+        .where(and(eq(users.username, authorUsername), eq(articles.slug, slug)))
+        .limit(1);
+
+      if (rows.length === 0) {
+        return { success: true, data: null };
+      }
+
+      return { success: true, data: this.toDTO({ ...rows[0].article, authorName: rows[0].authorName }) };
+    } catch (error) {
+      console.error('[PostgresArticleService.getArticleByAuthorAndSlug] Error:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get article by author and slug',
+      };
+    }
+  }
+
+  async listPublishedBySlug(slug: string): AsyncResult<ArticleDTO[]> {
+    try {
+      const rows = await db
+        .select({ article: articles, authorName: users.username })
+        .from(articles)
+        .leftJoin(users, eq(articles.authorId, users.id))
+        .where(and(eq(articles.slug, slug), eq(articles.status, 'published')))
+        .limit(10);
+
+      return {
+        success: true,
+        data: rows.map((row) => this.toDTO({ ...row.article, authorName: row.authorName })),
+      };
+    } catch (error) {
+      console.error('[PostgresArticleService.listPublishedBySlug] Error:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to list articles by slug',
+      };
+    }
+  }
+
   async getArticleByPublicId(publicId: string): AsyncResult<ArticleDTO | null> {
     try {
       const article = await db
@@ -384,7 +430,7 @@ export class PostgresArticleService implements IArticleService {
       let newSlug = updates.slug;
       const titleChanged = !!updates.title && updates.title.trim() !== existing[0].title;
       if (!newSlug && titleChanged && existing[0].status !== 'published') {
-        newSlug = await this.generateSlug(updates.title as string, existing[0].id);
+        newSlug = await this.generateSlug(updates.title as string, existing[0].authorId, existing[0].id);
       }
 
       const updateFields: any = { updatedAt: new Date() };
@@ -895,7 +941,7 @@ export class PostgresArticleService implements IArticleService {
     try {
       const publicId = nanoid(10);
       const articleId = nanoid(21);
-      const slug = await this.generateSlug(data.title);
+      const slug = await this.generateSlug(data.title, userId);
 
       const author = await db
         .select({ username: users.username })

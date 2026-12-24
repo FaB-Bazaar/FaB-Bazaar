@@ -295,9 +295,24 @@ export interface IArticleService {
    * Get an article by slug
    * @param slug - Article slug
    * @returns The article or null if not found
-   * @deprecated Use getArticleByPublicId() instead. Slug field deprecated as of 2026-02.
+   * @deprecated A slug is unique per author only (migration 0146): this
+   * returns the first match. Use getArticleByAuthorAndSlug() or
+   * getArticleByPublicId().
    */
   getArticleBySlug(slug: string): AsyncResult<ArticleDTO | null>;
+
+  /**
+   * The article behind /articles/<author>/<slug>.
+   * @param authorUsername - The author's username, exact
+   * @param slug - Article slug (unique among that author's articles)
+   */
+  getArticleByAuthorAndSlug(authorUsername: string, slug: string): AsyncResult<ArticleDTO | null>;
+
+  /**
+   * Every published article using a slug (usually one; two authors may share
+   * a slug). Used to send an author-less or stale link to the right address.
+   */
+  listPublishedBySlug(slug: string): AsyncResult<ArticleDTO[]>;
 
   /**
    * Get an article by publicId

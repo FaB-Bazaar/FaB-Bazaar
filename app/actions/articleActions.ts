@@ -220,7 +220,7 @@ export async function updateArticle(articleId: string, payload: ArticlePayload) 
 }
 
 export async function revalidateArticle(publicId: string, _contentType?: string) {
-  const path = '/articles/[slug]';
+  const path = '/articles/[author]/[slug]';
 
   try {
     revalidateArticlePages();

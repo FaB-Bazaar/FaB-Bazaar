@@ -53,6 +53,8 @@ export interface EnrichedArticle {
   heroClass?: string;
   isUserArticle: boolean;
   promoted: boolean;
+  /** The author's username — part of the article's address. */
+  authorName?: string;
   author: {
     username?: string;
     discordUsername?: string;
@@ -109,6 +111,7 @@ async function getPublishedArticles(): Promise<EnrichedArticle[]> {
       heroClass: article.heroClass,
       isUserArticle: article.isUserArticle || false,
       promoted: article.promoted || false,
+      authorName: article.authorName,
       createdAt: article.createdAt?.toISOString(),
       updatedAt: article.updatedAt?.toISOString(),
       author: authorMap.get(article.authorId || '') || { username: 'Anonymous' },

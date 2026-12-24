@@ -1,22 +1,39 @@
 /**
- * The public URL an article is read at: /articles/<slug>, for every content
- * type. (Hero guides used to live at /heroes/<publicId> and everything else at
- * /articles/<publicId>; both old shapes now redirect here.)
+ * The public URL an article is read at: /articles/<author>/<slug>, for every
+ * content type. A slug is unique among its author's articles (migration 0146).
+ *
+ * Older shapes — /articles/<publicId> and /heroes/<publicId> — redirect here.
  *
  * Pure and client-safe. Cache busting lives in ./revalidate.
  */
 export interface ArticleAddress {
-  slug?: string | null;
   publicId: string;
+  slug?: string | null;
+  /** The author's username, as article DTOs carry it. */
+  authorName?: string | null;
 }
 
 export function articlePath(article: ArticleAddress): string {
-  return `/articles/${article.slug || article.publicId}`;
+  // Without the author only the short link can be built; it redirects.
+  if (!article.authorName) return `/articles/${article.publicId}`;
+  return fullPath(article.authorName, article.slug || article.publicId);
+}
+
+/** A URL part as typed by the reader; a part that isn't valid encoding is used as is. */
+export function decodePathPart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+function fullPath(author: string, slug: string): string {
+  return `/articles/${encodeURIComponent(author)}/${encodeURIComponent(slug)}`;
 }
 
 export interface RoutedArticle extends ArticleAddress {
   status: string;
-  contentType?: string;
 }
 
 export type ArticleRoute<A extends RoutedArticle> =
@@ -24,24 +41,49 @@ export type ArticleRoute<A extends RoutedArticle> =
   | { kind: 'redirect'; to: string; article: A }
   | { kind: 'notFound' };
 
-type Lookup<A> = (key: string) => Promise<A | null>;
+export interface ArticleLookups<A extends RoutedArticle> {
+  byAuthorAndSlug: (author: string, slug: string) => Promise<A | null>;
+  byPublicId: (publicId: string) => Promise<A | null>;
+  /** Every PUBLISHED article using the slug. */
+  publishedBySlug: (slug: string) => Promise<A[]>;
+}
 
-/**
- * What /articles/<param> should do. The slug is the address; a public id (an
- * old link) redirects to it. Drafts are never served.
- */
+const isPublished = (a: RoutedArticle | null): a is RoutedArticle => !!a && a.status === 'published';
+
+/** What /articles/<author>/<slug> should do. Drafts are never served. */
 export async function resolveArticleRoute<A extends RoutedArticle>(
-  param: string,
-  lookups: { bySlug: Lookup<A>; byPublicId: Lookup<A> },
+  author: string,
+  slug: string,
+  lookups: ArticleLookups<A>,
 ): Promise<ArticleRoute<A>> {
-  const bySlug = await lookups.bySlug(param);
-  if (bySlug) {
-    return bySlug.status === 'published' ? { kind: 'render', article: bySlug } : { kind: 'notFound' };
+  const exact = await lookups.byAuthorAndSlug(author, slug);
+  if (exact) return isPublished(exact) ? { kind: 'render', article: exact } : { kind: 'notFound' };
+
+  // A public id in the slug place: an article with no slug lives there;
+  // any other is sent to its real address.
+  const byId = await lookups.byPublicId(slug);
+  if (isPublished(byId)) {
+    const to = articlePath(byId);
+    return to === fullPath(author, slug) ? { kind: 'render', article: byId } : { kind: 'redirect', to, article: byId };
   }
 
-  const byId = await lookups.byPublicId(param);
-  if (!byId || byId.status !== 'published') return { kind: 'notFound' };
+  return moved(slug, lookups);
+}
 
-  const to = articlePath(byId);
-  return to === `/articles/${param}` ? { kind: 'render', article: byId } : { kind: 'redirect', to, article: byId };
+/** What /articles/<param> — a link shared before authors were in the address — should do. */
+export async function resolveArticleShortLink<A extends RoutedArticle>(
+  param: string,
+  lookups: ArticleLookups<A>,
+): Promise<ArticleRoute<A>> {
+  const byId = await lookups.byPublicId(param);
+  if (byId) return isPublished(byId) ? { kind: 'redirect', to: articlePath(byId), article: byId } : { kind: 'notFound' };
+  return moved(param, lookups);
+}
+
+// The author part is wrong or missing (a renamed author, a hand-typed link).
+// Follow the slug only when exactly one published article uses it.
+async function moved<A extends RoutedArticle>(slug: string, lookups: ArticleLookups<A>): Promise<ArticleRoute<A>> {
+  const matches = await lookups.publishedBySlug(slug);
+  if (matches.length !== 1 || !matches[0].authorName) return { kind: 'notFound' };
+  return { kind: 'redirect', to: articlePath(matches[0]), article: matches[0] };
 }

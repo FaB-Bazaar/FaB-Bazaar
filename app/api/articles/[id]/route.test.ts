@@ -91,12 +91,12 @@ describe('PATCH /api/articles/[id] — revalidation after a section edit', () =>
     return vi.mocked(revalidatePath).mock.calls.map(c => c[0]);
   };
 
-  // Every article is read at /articles/<slug>; old /heroes/<id> links
+  // Every article is read at /articles/<author>/<slug>; old /heroes/<id> links
   // redirect there. The whole route is dropped, whatever the type.
   it.each(['hero', 'strategy'])('drops the cached reader pages for a %s article', async (type) => {
     const paths = await editSection(type);
 
-    expect(paths).toContain('/articles/[slug]');
+    expect(paths).toContain('/articles/[author]/[slug]');
     expect(paths).toContain('/guides');
   });
 });

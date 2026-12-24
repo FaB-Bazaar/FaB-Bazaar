@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache';
 import { articleService } from '@/lib/services';
 import type { ArticleDTO } from './services/contracts/IArticleService';
 import type { AsyncResult } from './services/contracts/common';
+import type { ArticleLookups } from './articles/public-path';
 
 /**
  * Cached wrapper for articleService.getArticleByPublicId
@@ -24,23 +25,49 @@ export const getCachedArticleByPublicId = (publicId: string) => unstable_cache(
   }
 )();
 
-/**
- * Cached lookup by slug — the address readers use (/articles/<slug>).
- * Tagged only with articles-published (the public id isn't known up front).
- */
-export const getCachedArticleBySlug = (slug: string) => unstable_cache(
+const data = <T,>(r: AsyncResult<T>): T | null => (r.success ? r.data ?? null : null);
+
+// Finds the article behind /articles/<author>/<slug>. Tagged only with
+// articles-published: the public id isn't known until it is found.
+const findByAuthorAndSlug = (author: string, slug: string) => unstable_cache(
   async (): Promise<AsyncResult<ArticleDTO | null>> => {
-    return await articleService.getArticleBySlug(slug);
+    return await articleService.getArticleByAuthorAndSlug(author, slug);
   },
-  [`article-by-slug-${slug}`],
+  [`article-by-author-slug-${author}/${slug}`],
   { tags: ['articles-published'], revalidate: 3600 }
 )();
+
+const findPublishedBySlug = (slug: string) => unstable_cache(
+  async (): Promise<AsyncResult<ArticleDTO[]>> => {
+    return await articleService.listPublishedBySlug(slug);
+  },
+  [`articles-published-by-slug-${slug}`],
+  { tags: ['articles-published'], revalidate: 3600 }
+)();
+
+/**
+ * The lookups the article routes resolve with (lib/articles/public-path).
+ *
+ * The author+slug lookup only FINDS the article; the copy that is served
+ * comes from the by-id cache, so a page carries the article's own cache tag
+ * and an edit, unpublish or delete drops it at once.
+ */
+export const cachedArticleLookups: ArticleLookups<ArticleDTO> = {
+  byAuthorAndSlug: async (author, slug) => {
+    const found = data(await findByAuthorAndSlug(author, slug));
+    if (!found) return null;
+    const fresh = data(await getCachedArticleByPublicId(found.publicId));
+    return fresh && fresh.slug === slug && fresh.authorName === author ? fresh : null;
+  },
+  byPublicId: async (publicId) => data(await getCachedArticleByPublicId(publicId)),
+  publishedBySlug: async (slug) => data(await findPublishedBySlug(slug)) ?? [],
+};
 
 /**
  * Cached wrapper for generateStaticParams: the address of every published
  * article, of every content type.
  */
-export const getCachedArticleSlugs = unstable_cache(
+export const getCachedArticleAddresses = unstable_cache(
   async () => {
     const result = await articleService.listArticles(
       { status: 'published' },
@@ -51,9 +78,11 @@ export const getCachedArticleSlugs = unstable_cache(
       return [];
     }
 
-    return result.data.articles.map(article => article.slug || article.publicId);
+    return result.data.articles
+      .filter(article => article.authorName)
+      .map(article => ({ author: article.authorName as string, slug: article.slug || article.publicId }));
   },
-  ['article-slugs-for-static-params'],
+  ['article-addresses-for-static-params'],
   {
     tags: ['articles-published'],
     revalidate: 3600,

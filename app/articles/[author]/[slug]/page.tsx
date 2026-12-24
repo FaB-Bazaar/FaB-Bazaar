@@ -7,8 +7,8 @@ import type { Metadata } from 'next';
 
 // --- SERVICE LAYER IMPORT ---
 import { printingsService } from '@/lib/services';
-import { getCachedArticleByPublicId, getCachedArticleBySlug, getCachedArticleSlugs } from '@/lib/article-cache';
-import { articlePath, resolveArticleRoute } from '@/lib/articles/public-path';
+import { cachedArticleLookups, getCachedArticleAddresses } from '@/lib/article-cache';
+import { articlePath, decodePathPart, resolveArticleRoute } from '@/lib/articles/public-path';
 import type { ArticleDTO } from '@/lib/services/contracts/IArticleService';
 
 // --- SECURITY: HTML SANITIZATION ---
@@ -52,23 +52,15 @@ const components = {
 // ISR: Cache pages for 1 hour to reduce serverless instance count
 export const revalidate = 3600;
 
-// Every article, of every type, is read at /articles/<slug>. An old public-id
-// link (/articles/<id>, and /heroes/<id> via its own redirect) lands here too
-// and is sent on to the slug.
-function resolveArticle(param: string) {
-  const data = (r: { success: boolean; data?: ArticleDTO | null }) => (r.success ? r.data ?? null : null);
-  return resolveArticleRoute<ArticleDTO>(param, {
-    // The slug lookup only finds the article; the copy that is served comes
-    // from the by-id cache, so the page carries the article's own cache tag
-    // and an edit, unpublish or delete drops it at once.
-    bySlug: async (slug) => {
-      const found = data(await getCachedArticleBySlug(slug));
-      if (!found) return null;
-      const fresh = data(await getCachedArticleByPublicId(found.publicId));
-      return fresh && fresh.slug === slug ? fresh : null;
-    },
-    byPublicId: async (id) => data(await getCachedArticleByPublicId(id)),
-  });
+// Every article, of every type, is read at /articles/<author>/<slug>. Older
+// links (/articles/<id>, /heroes/<id>) are redirected by their own routes.
+function resolveArticle(params: { author: string; slug: string }) {
+  // Next hands dynamic segments over still percent-encoded.
+  return resolveArticleRoute<ArticleDTO>(
+    decodePathPart(params.author),
+    decodePathPart(params.slug),
+    cachedArticleLookups,
+  );
 }
 
 // Pre-roll a buylist-block section server-side so the priced list is in the
@@ -134,12 +126,10 @@ async function fetchCarouselCards(cards: { printingId: string; caption?: string 
   });
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const { slug } = await params;
-
-  const route = await resolveArticle(slug);
-  // An old public-id link is redirected by the page, but it still gets the
-  // article's title and image so a link shared long ago previews properly.
+export async function generateMetadata({ params }: { params: Promise<{ author: string; slug: string }> }): Promise<Metadata> {
+  const route = await resolveArticle(await params);
+  // An address the page redirects (a renamed author) still gets the article's
+  // title and image, so the link previews properly.
   if (route.kind === 'notFound') {
     return { title: 'Not Found' };
   }
@@ -174,10 +164,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-
-  const route = await resolveArticle(slug);
+export default async function ArticlePage({ params }: { params: Promise<{ author: string; slug: string }> }) {
+  const route = await resolveArticle(await params);
   if (route.kind === 'redirect') redirect(route.to);
   if (route.kind === 'notFound') notFound();
 
@@ -435,6 +423,5 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
 }
 
 export async function generateStaticParams() {
-  const slugs = await getCachedArticleSlugs();
-  return slugs.map(slug => ({ slug }));
+  return await getCachedArticleAddresses();
 }

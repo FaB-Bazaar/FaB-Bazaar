@@ -1,7 +1,7 @@
 "use client"
 
 // The one ad on the site: a bar pinned to the bottom of an article page.
-// Mounted only by app/articles/[slug]/page.tsx (lib/ads/article-ads.test.ts
+// Mounted only by app/articles/[author]/[slug]/page.tsx (lib/ads/article-ads.test.ts
 // fails if anything else mounts it or loads Google ad code).
 
 import { useContext, useEffect, useRef } from "react"

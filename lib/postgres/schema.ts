@@ -197,7 +197,7 @@ export const articles = pgTable('articles', {
   title: text('title').notNull(),
   subtitle: text('subtitle'),
   publicId: text('public_id').notNull().unique(),
-  slug: text('slug').unique(),
+  slug: text('slug'), // unique per author (migration 0146) — see authorSlugUnique below
   content: text('content'),
   authorId: text('author_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   status: text('status').notNull().default('draft'), // 'draft' | 'published'
@@ -216,6 +216,7 @@ export const articles = pgTable('articles', {
   authorIdIdx: index('idx_articles_author_id').on(table.authorId),
   publicIdIdx: index('idx_articles_public_id').on(table.publicId),
   slugIdx: index('idx_articles_slug').on(table.slug),
+  authorSlugUnique: uniqueIndex('articles_author_slug_unique').on(table.authorId, table.slug),
   statusIdx: index('idx_articles_status').on(table.status),
   isUserArticleIdx: index('idx_articles_is_user').on(table.isUserArticle),
   promotedIdx: index('idx_articles_promoted').on(table.promoted),

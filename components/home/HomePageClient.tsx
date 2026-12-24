@@ -12,6 +12,7 @@ import { articlePath } from "@/lib/articles/public-path"
 interface PublicArticle {
   publicId: string;
   slug?: string | null;
+  authorName?: string;
   title: string;
   subtitle?: string;
   image?: string;

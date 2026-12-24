@@ -130,7 +130,7 @@ describe('error mapping', () => {
 });
 
 describe('publish-time cache revalidation', () => {
-  // Every article is read at /articles/<slug>; old /heroes/<id> links redirect
+  // Every article is read at /articles/<author>/<slug>; old /heroes/<id> links redirect
   // there. Publishing drops the whole route — a stale entry would be the 404
   // rendered while the article was still a draft.
   const publish = async (contentType: string) => {
@@ -148,7 +148,7 @@ describe('publish-time cache revalidation', () => {
   it.each(['hero', 'strategy'])('drops the cached reader pages when publishing a %s article', async (type) => {
     const paths = await publish(type);
 
-    expect(paths).toContain('/articles/[slug]');
+    expect(paths).toContain('/articles/[author]/[slug]');
   });
 
   it('still refreshes the guides index on publish', async () => {

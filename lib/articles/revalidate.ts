@@ -8,6 +8,6 @@ import { revalidatePath, revalidateTag } from 'next/cache';
  */
 export function revalidateArticlePages(): void {
   revalidateTag('articles-published');
-  revalidatePath('/articles/[slug]', 'page');
+  revalidatePath('/articles/[author]/[slug]', 'page');
   revalidatePath('/guides');
 }
