@@ -38,7 +38,7 @@ import { AffiliateDisclosure } from '@/components/tracking/AffiliateDisclosure';
 // Add the FeaturedCardsCarousel component
 import { FeaturedCardsCarousel } from '@/components/shared/FeaturedCardsCarousel';
 
-// Add ad components
+import { ArticleAd } from "@/components/ads/article-ad";
 import { ShareButton } from "@/components/shared/ShareButton";
 
 const components = {
@@ -409,9 +409,8 @@ export default async function ArticlePage({ params }: { params: { publicId: stri
         </article>
       </div>
 
-      {/* Desktop Video-Capable Ad - Shows at bottom on desktop only */}
-
-      {/* Mobile Anchor Ad - Shows at bottom on mobile only */}
+      {/* The only ad on the site: articles, advertising-cookie opt-in, never for supporters */}
+      <ArticleAd />
     </>
   );
 }

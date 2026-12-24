@@ -7,7 +7,7 @@ export default function PrivacyPolicy() {
       <h1 className="text-3xl font-bold mb-6 text-gray-900 dark:text-gray-100">Privacy Policy</h1>
 
       <div className="prose prose-slate dark:prose-invert max-w-none text-gray-900 dark:text-gray-100">
-        <p className="mb-4">Last updated: July 13, 2026</p>
+        <p className="mb-4">Last updated: December 24, 2026</p>
 
         <h2 className="text-2xl font-semibold mt-6 mb-4">1. Introduction</h2>
         <p>
@@ -108,7 +108,7 @@ export default function PrivacyPolicy() {
           <li>Necessary cookies: essential for platform functionality, authentication, and security (always active).</li>
           <li>Functional cookies: remember your preferences (dark mode, language, local store settings).</li>
           <li>Analytics cookies: Google Analytics 4 data to understand usage patterns and improve our services. Google Analytics scripts are not loaded until you grant analytics consent; no tracking occurs before your choice. When enabled, we track: page views, card searches (including the search term you enter), card detail views, deck views, deck creation, deck imports, Presenter mode opens, and login events. We also set a user-type property (anonymous or authenticated) on each session. Deck names you create are included as a parameter on deck-related events. We do not send your email, user ID, or Discord identifier to Google Analytics. IP addresses are anonymized, and Google Signals and ad personalization are disabled for analytics.</li>
-          <li>Advertising cookies: enable affiliate referral tracking, and ad display where advertisements are active on the Platform.</li>
+          <li>Advertising cookies: enable affiliate referral tracking and Google AdSense ads. Ads appear on article pages only. Google's ad scripts are not loaded until you enable advertising cookies; once enabled, Google and its partners may use cookies to show and measure ads, including ads based on your visits to this and other sites. You can turn off personalized ads in Google's <a href="https://adssettings.google.com" className="underline" target="_blank" rel="noopener noreferrer">Ads Settings</a>.</li>
         </ul>
 
         <h3 className="text-xl font-medium mt-4 mb-2">5.2 Affiliate Links</h3>
@@ -126,6 +126,7 @@ export default function PrivacyPolicy() {
           <li>OpenRouter and AI model providers: when you use Volzar, your messages and the account data needed to answer them are transmitted to OpenRouter and routed to an AI model provider for processing, subject to their terms and privacy policies. This happens only when you use Volzar.</li>
           <li>Talishar (talishar.net): deck sync and game-result import, as described in Section 2.2 and Talishar's own terms.</li>
           <li>Google Analytics: consent-based usage analytics (see Section 5.1).</li>
+          <li>Google AdSense: consent-based advertising on article pages (see Section 5.1).</li>
           <li>Metafy: if you link a Metafy account, we check your supporter status with Metafy. Donations are processed entirely by Metafy; we never see payment details.</li>
           <li>Infrastructure providers: self-hosted database on infrastructure we operate, with hosting, DNS, and content delivery services (including Cloudflare).</li>
           <li>TCG pricing sources: we receive card pricing data from third-party sources; we do not send them your personal data.</li>
