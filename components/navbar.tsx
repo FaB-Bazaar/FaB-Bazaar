@@ -31,6 +31,7 @@ import {
   Star,
   Info,
   Layers,
+  BarChart3,
   DatabaseZap,
   GraduationCap,
   Link2,
@@ -626,6 +627,12 @@ export default function Navbar() {
             <Link href="/decks" className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <Layers className="h-4 w-4 mr-2" />
               My Decks
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href="/results" className="w-full text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-700">
+              <BarChart3 className="h-4 w-4 mr-2" />
+              My Results
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
@@ -1318,6 +1325,9 @@ export default function Navbar() {
                     <div className="bg-gray-50 dark:bg-gray-700/50 py-1">
                       <Link href="/decks" onClick={() => setIsMenuOpen(false)}>
                         <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">My Decks</div>
+                      </Link>
+                      <Link href="/results" onClick={() => setIsMenuOpen(false)}>
+                        <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">My Results</div>
                       </Link>
                       <Link href="/decks/community" onClick={() => setIsMenuOpen(false)}>
                         <div className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">Community Decks</div>

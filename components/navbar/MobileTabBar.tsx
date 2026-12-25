@@ -29,7 +29,7 @@ import { usePathname } from "next/navigation"
 import { useState } from "react"
 import { wantsPageHref } from "@/lib/wants/active-list"
 import {
-  Search, BookOpen, Layers, FileText, TrendingUp, Plus, Users, Trophy, Zap, Heart, Rss,
+  Search, BookOpen, Layers, BarChart3, FileText, TrendingUp, Plus, Users, Trophy, Zap, Heart, Rss,
 } from "lucide-react"
 import {
   Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose,
@@ -298,6 +298,7 @@ export default function MobileTabBar({
           </DrawerHeader>
           <div className="overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             <SheetLink href="/decks" icon={Layers}>My Decks</SheetLink>
+            <SheetLink href="/results" icon={BarChart3}>My Results</SheetLink>
             <SheetLink href="/decks?create=true" icon={Plus}>New Deck</SheetLink>
             <SheetLink href="/decks/community" icon={Users}>Community Decks</SheetLink>
             <SheetLink href="/decks/to-beat" icon={Trophy}>Decks to Beat</SheetLink>

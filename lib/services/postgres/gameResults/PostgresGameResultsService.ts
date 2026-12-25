@@ -5,6 +5,8 @@ import { nanoid } from 'nanoid';
 import { talisharLookupCandidates } from '@/lib/talishar/cardId';
 import { resolveStartingHero, type TalisharCharacterEntry } from '@/lib/talishar/startingHero';
 import { canonicalHeroId } from '@/lib/talishar/canonicalHero';
+import { formatGroupOf, type MatchupTally } from '@/lib/results/matchup-matrix';
+import { toTalisharIdentifier } from '@/lib/utils';
 import type { AsyncResult } from '../../contracts/common';
 import type { ManualGame } from '@/lib/game-results/manual-game';
 
@@ -479,6 +481,69 @@ export class PostgresGameResultsService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error('[GameResults] getDeckPerformanceForUser failed:', message);
+      return { success: false, error: message };
+    }
+  }
+
+  /**
+   * Win/loss counts for the "My Results" matrix: one tally per deck, hero
+   * played, format and opposing hero. Heroes are the STARTING heroes (see
+   * canonicalHeroId); a game stored without the player's hero uses the deck's.
+   */
+  async getMatchupTalliesForUser(userId: string): Promise<AsyncResult<MatchupTally[]>> {
+    try {
+      const { rows } = await pool.query(
+        `SELECT d.public_id AS deck_public_id, d.name AS deck_name, d.hero_name,
+                gr.player_hero, gr.opponent_hero, gr.format,
+                COUNT(*)::int AS games,
+                COUNT(*) FILTER (WHERE gr.result = 'win')::int AS wins,
+                MAX(gr.played_at) AS last_played
+           FROM game_results gr
+           JOIN decks d ON d.id = gr.deck_id
+          WHERE d.user_id = $1
+            AND d.is_system_deck = false
+            AND gr.opponent_hero IS NOT NULL
+          GROUP BY d.public_id, d.name, d.hero_name, gr.player_hero, gr.opponent_hero, gr.format
+          ORDER BY last_played DESC`,
+        [userId]
+      );
+
+      type Row = {
+        deck_public_id: string; deck_name: string; hero_name: string | null;
+        player_hero: string | null; opponent_hero: string; format: string | null;
+        games: number; wins: number;
+      };
+      // Several raw rows fold into one tally: transformed forms into their
+      // base hero, casual/competitive queues into one format.
+      const tallies = new Map<string, MatchupTally>();
+      for (const row of rows as Row[]) {
+        const playerHero =
+          canonicalHeroId(row.player_hero, row.format) || toTalisharIdentifier(row.hero_name ?? '');
+        if (!playerHero) continue;
+        const opponentHero = canonicalHeroId(row.opponent_hero, row.format);
+        const format = formatGroupOf(row.format);
+        const key = [row.deck_public_id, playerHero, format, opponentHero].join('|');
+        const tally = tallies.get(key);
+        if (tally) {
+          tally.games += row.games;
+          tally.wins += row.wins;
+        } else {
+          tallies.set(key, {
+            deckPublicId: row.deck_public_id,
+            deckName: row.deck_name,
+            playerHero,
+            format,
+            opponentHero,
+            games: row.games,
+            wins: row.wins,
+          });
+        }
+      }
+
+      return { success: true, data: [...tallies.values()] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('[GameResults] getMatchupTalliesForUser failed:', message);
       return { success: false, error: message };
     }
   }
