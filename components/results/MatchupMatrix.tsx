@@ -62,7 +62,7 @@ function HeroAvatar({ hero, id }: { hero: MatrixHero | undefined; id: string }) 
   );
 }
 
-function Segment({
+export function Segment({
   pressed, onClick, children,
 }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -122,7 +122,9 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
     () => buildMatchupMatrix(tallies, { groupBy: "hero", format: "all" }).formats,
     [tallies],
   );
-  const format = chosenFormat ?? formats[0]?.format ?? "all";
+  // A format picked earlier may have no games in a new time range.
+  const chosenStillThere = chosenFormat === "all" || formats.some((f) => f.format === chosenFormat);
+  const format = (chosenStillThere ? chosenFormat : null) ?? formats[0]?.format ?? "all";
 
   const matrix = useMemo(() => buildMatchupMatrix(tallies, { groupBy, format }), [tallies, groupBy, format]);
   const rows = useMemo(

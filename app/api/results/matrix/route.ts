@@ -21,7 +21,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: authResult.error || 'Authentication required' }, { status: 401 });
     }
 
-    const result = await gameResultsService.getMatchupTalliesForUser(authResult.userId);
+    // ?days=N limits the tallies to games from the last N days; absent = all time.
+    const days = Number(request.nextUrl.searchParams.get('days'));
+    const since = Number.isInteger(days) && days > 0
+      ? new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+      : undefined;
+
+    const result = await gameResultsService.getMatchupTalliesForUser(
+      authResult.userId,
+      since ? { since } : {},
+    );
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 500 });
     }

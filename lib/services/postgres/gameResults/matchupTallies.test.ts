@@ -17,6 +17,7 @@ let testUserId: string;
 let otherUserId: string;
 let dashDeckPublicId: string;
 let manualDeckPublicId: string;
+let dashDeckId: string;
 
 const game = (
   deckId: string,
@@ -29,7 +30,7 @@ const game = (
 beforeEach(async () => {
   testUserId = crypto.randomUUID();
   otherUserId = crypto.randomUUID();
-  const dashDeckId = crypto.randomUUID();
+  dashDeckId = crypto.randomUUID();
   const manualDeckId = crypto.randomUUID();
   const systemDeckId = crypto.randomUUID();
   const otherDeckId = crypto.randomUUID();
@@ -113,5 +114,21 @@ describe('getMatchupTalliesForUser', () => {
   it('is an empty list for a player with no games', async () => {
     const res = await service.getMatchupTalliesForUser(otherUserId + '-nobody');
     expect(res).toEqual({ success: true, data: [] });
+  });
+
+  it('with a start date, counts only games played since then', async () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+    await db.insert(gameResults).values([
+      { ...game(dashDeckId, 'win', 'oldhim', '1', 'dash_io'), playedAt: daysAgo(60) },
+      { ...game(dashDeckId, 'loss', 'oldhim', '1', 'dash_io'), playedAt: daysAgo(10) },
+    ]);
+
+    const recent = await service.getMatchupTalliesForUser(testUserId, { since: daysAgo(42) });
+    if (!recent.success) throw new Error(recent.error);
+    expect(recent.data.find((t) => t.opponentHero === 'oldhim')).toMatchObject({ games: 1, wins: 0 });
+
+    const all = await service.getMatchupTalliesForUser(testUserId);
+    if (!all.success) throw new Error(all.error);
+    expect(all.data.find((t) => t.opponentHero === 'oldhim')).toMatchObject({ games: 2, wins: 1 });
   });
 });

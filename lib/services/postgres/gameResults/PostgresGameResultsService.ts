@@ -490,8 +490,17 @@ export class PostgresGameResultsService {
    * played, format and opposing hero. Heroes are the STARTING heroes (see
    * canonicalHeroId); a game stored without the player's hero uses the deck's.
    */
-  async getMatchupTalliesForUser(userId: string): Promise<AsyncResult<MatchupTally[]>> {
+  async getMatchupTalliesForUser(
+    userId: string,
+    options?: { since?: Date }
+  ): Promise<AsyncResult<MatchupTally[]>> {
     try {
+      const params: unknown[] = [userId];
+      let sinceClause = '';
+      if (options?.since) {
+        params.push(options.since);
+        sinceClause = ' AND gr.played_at >= $2';
+      }
       const { rows } = await pool.query(
         `SELECT d.public_id AS deck_public_id, d.name AS deck_name, d.hero_name,
                 gr.player_hero, gr.opponent_hero, gr.format,
@@ -502,10 +511,10 @@ export class PostgresGameResultsService {
            JOIN decks d ON d.id = gr.deck_id
           WHERE d.user_id = $1
             AND d.is_system_deck = false
-            AND gr.opponent_hero IS NOT NULL
+            AND gr.opponent_hero IS NOT NULL${sinceClause}
           GROUP BY d.public_id, d.name, d.hero_name, gr.player_hero, gr.opponent_hero, gr.format
           ORDER BY last_played DESC`,
-        [userId]
+        params
       );
 
       type Row = {

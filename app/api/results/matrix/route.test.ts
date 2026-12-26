@@ -24,7 +24,7 @@ const mockTallies = vi.mocked(gameResultsService.getMatchupTalliesForUser);
 const mockSummaries = vi.mocked(printingsService.getCardSummariesByUniqueIds);
 const mockAuth = vi.mocked(authenticateRequest);
 
-const makeReq = () => new NextRequest('http://localhost/api/results/matrix', { method: 'GET' });
+const makeReq = (qs = '') => new NextRequest(`http://localhost/api/results/matrix${qs}`, { method: 'GET' });
 
 const tally = {
   deckPublicId: 'd1', deckName: 'Deck', playerHero: 'viserai', format: 'silver_age',
@@ -49,7 +49,7 @@ describe('GET /api/results/matrix', () => {
     mockTallies.mockResolvedValue({ success: true, data: [tally] } as any);
     const res = await GET(makeReq());
     expect(res.status).toBe(200);
-    expect(mockTallies).toHaveBeenCalledWith('u1');
+    expect(mockTallies).toHaveBeenCalledWith('u1', {});
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.data.tallies).toEqual([tally]);
@@ -84,6 +84,26 @@ describe('GET /api/results/matrix', () => {
     expect(mockSummaries).toHaveBeenCalledWith([plain!.cardUniqueId]);
     expect(body.data.heroes[plain!.id]).toMatchObject({ portraitUrl: 'https://img/card', isCardArt: true });
     expect(body.data.heroes.some_new_hero).toEqual({ name: 'Some New Hero', portraitUrl: null, isCardArt: false });
+  });
+
+  it('days=N asks for games from the last N days only', async () => {
+    mockAuth.mockResolvedValue({ success: true, userId: 'u1' } as any);
+    mockTallies.mockResolvedValue({ success: true, data: [] } as any);
+    const before = Date.now();
+    await GET(makeReq('?days=42'));
+    const since = (mockTallies.mock.calls[0][1] as { since: Date }).since;
+    const expected = before - 42 * 24 * 60 * 60 * 1000;
+    expect(Math.abs(since.getTime() - expected)).toBeLessThan(5000);
+  });
+
+  it('ignores a days value that is not a positive whole number', async () => {
+    mockAuth.mockResolvedValue({ success: true, userId: 'u1' } as any);
+    mockTallies.mockResolvedValue({ success: true, data: [] } as any);
+    for (const qs of ['?days=abc', '?days=-5', '?days=0']) {
+      mockTallies.mockClear();
+      await GET(makeReq(qs));
+      expect(mockTallies).toHaveBeenCalledWith('u1', {});
+    }
   });
 
   it('500s when the service fails', async () => {
