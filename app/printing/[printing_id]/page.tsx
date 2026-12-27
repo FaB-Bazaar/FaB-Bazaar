@@ -372,7 +372,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
       <AffiliateDisclosure />
       <div className="container mx-auto py-6 px-4 max-w-7xl 2xl:max-w-[1500px]">
       {/* Main content: a large card on the left, actions + the list of printings to its right */}
-      <div className="grid grid-cols-1 xl:grid-cols-[440px_minmax(0,1fr)] 2xl:grid-cols-[480px_minmax(0,1fr)] gap-6 mb-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[380px_minmax(0,1fr)] 2xl:grid-cols-[430px_minmax(0,1fr)] gap-6 mb-6">
 
 
         {/* RIGHT: actions, list of printings */}
@@ -439,7 +439,9 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
           {/* Which wants list "Add to Wants" lands on — only shown to someone with several lists */}
           <WantsAddTargetPicker />
 
-          {/* All printings selector — pick a sibling to update the rail preview */}
+          {/* The list of printings, with the card details beside it on a wide screen */}
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-start">
+          {/* All printings selector — pick a sibling to update the large preview */}
           <div className="border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden bg-white dark:bg-gray-900">
             <div className="p-3 border-b border-gray-300 dark:border-gray-700 flex items-center justify-between">
               <h2 className="font-semibold text-sm text-gray-900 dark:text-gray-100">All Printings</h2>
@@ -531,6 +533,191 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 })()
               )}
             </div>
+          </div>
+
+            {/* Card details — beside the list on desktop, under it on smaller screens */}
+            <Tabs defaultValue="details" className="w-full min-w-0">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="details">Card Details</TabsTrigger>
+                <TabsTrigger value="technical">Technical Info</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="details" className="mt-3">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Card Information</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Card Text — language selector built from sibling printings */}
+                    {(() => {
+                      // Map of lang → first non-empty text we find among siblings.
+                      // Each printing's `text` is already COALESCE(card_translations.text, cards.text)
+                      // for THAT printing's language, so iterating siblings gives us all available translations.
+                      const textByLang = new Map<string, string>()
+                      const printingLang = (printing.language || 'en').toLowerCase()
+                      if (printing.text) textByLang.set(printingLang, printing.text)
+                      for (const p of otherPrintings) {
+                        const lang = (p.language || 'en').toLowerCase()
+                        if (!textByLang.has(lang) && p.text) textByLang.set(lang, p.text)
+                      }
+
+                      if (textByLang.size === 0) return null
+
+                      // Active language: user-picked → URL printing's → first available
+                      const activeLang = (selectedTextLang && textByLang.has(selectedTextLang))
+                        ? selectedTextLang
+                        : textByLang.has(printingLang) ? printingLang : Array.from(textByLang.keys())[0]
+                      const activeText = textByLang.get(activeLang) || ''
+
+                      // Sort languages with en/fr/ja priority (same as elsewhere)
+                      const sortedLangs = sortPrintingsByLanguage(
+                        Array.from(textByLang.keys()).map(l => ({ language: l }))
+                      ).map(o => o.language as string)
+
+                      return (
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                            <h3 className="font-semibold">Card Text</h3>
+                            {textByLang.size > 1 && (
+                              <div className="flex items-center gap-1" role="tablist" aria-label="Card text language">
+                                {sortedLangs.map(lang => (
+                                  <button
+                                    key={lang}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={lang === activeLang}
+                                    onClick={() => setSelectedTextLang(lang)}
+                                    title={`Show ${lang.toUpperCase()} text`}
+                                    className={`text-lg leading-none px-1.5 py-0.5 rounded transition-all ${
+                                      lang === activeLang
+                                        ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30'
+                                        : 'opacity-50 hover:opacity-100 hover:bg-gray-100 dark:hover:bg-gray-800'
+                                    }`}
+                                  >
+                                    {languageFlag(lang)}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-sm whitespace-pre-wrap p-3 rounded
+                            bg-gray-50 dark:bg-gray-800
+                            text-gray-800 dark:text-gray-200">
+                            {activeText}
+                          </div>
+                        </div>
+                      )
+                    })()}
+
+                    {/* Keywords - SAFE VERSION */}
+                    {Array.isArray(printing.keywords) && printing.keywords.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold mb-2">Keywords</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {printing.keywords.map((keyword: string, index: number) => (
+                            <Badge key={`${keyword}-${index}`} variant="secondary">
+                              {keyword}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Types - SAFE VERSION */}
+                    {Array.isArray(printing.types) && printing.types.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold mb-2">Types</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {printing.types.map((type: string, index: number) => (
+                            <Badge key={`${type}-${index}`} variant="outline">
+                              {type}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Classes - SAFE VERSION */}
+                    {Array.isArray(printing.classes) && printing.classes.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold mb-2">Classes</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {printing.classes.map((cls: string, index: number) => (
+                            <Badge key={`${cls}-${index}`} variant="default">
+                              {cls}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Talents - SAFE VERSION */}
+                    {Array.isArray(printing.talents) && printing.talents.length > 0 && (
+                      <div>
+                        <h3 className="font-semibold mb-2">Talents</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {printing.talents.map((talent: string, index: number) => (
+                            <Badge key={`${talent}-${index}`} variant="destructive">
+                              {talent}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="technical" className="mt-3">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Technical Details</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 gap-2 text-sm break-words">
+                      <div>
+                        <strong>Printing ID:</strong> {printing.printing_id}
+                      </div>
+                      <div>
+                        <strong>Card Unique ID:</strong> {printing.card_unique_id || printing.cardId}
+                      </div>
+                      {printing.collector_number && (
+                        <div>
+                          <strong>Card Number:</strong> {printing.collector_number}
+                        </div>
+                      )}
+                      <div>
+                        <strong>Set Code:</strong> {printing.set}
+                      </div>
+                      <div>
+                        <strong>Edition:</strong> {printing.edition}
+                      </div>
+                      <div>
+                        <strong>Foiling:</strong> {printing.foiling}
+                      </div>
+                      <div>
+                        <strong>Rarity:</strong> {printing.rarity}
+                      </div>
+                      {printing.color && (
+                        <div>
+                          <strong>Color:</strong> {printing.color}
+                        </div>
+                      )}
+                      {printing.pitch !== null && (
+                        <div>
+                          <strong>Pitch:</strong> {printing.pitch}
+                        </div>
+                      )}
+                      {Array.isArray(printing.artists) && printing.artists.length > 0 && (
+                        <div>
+                          <strong>Artists:</strong> {printing.artists.join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
           </div>
 
           {/* Binder Selector Modal */}
@@ -691,189 +878,6 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
         </aside>
       </div>
 
-      {/* Tabs for additional content */}
-      <Tabs defaultValue="details" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="details">Card Details</TabsTrigger>
-          <TabsTrigger value="technical">Technical Info</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="details" className="mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Card Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Card Text — language selector built from sibling printings */}
-              {(() => {
-                // Map of lang → first non-empty text we find among siblings.
-                // Each printing's `text` is already COALESCE(card_translations.text, cards.text)
-                // for THAT printing's language, so iterating siblings gives us all available translations.
-                const textByLang = new Map<string, string>()
-                const printingLang = (printing.language || 'en').toLowerCase()
-                if (printing.text) textByLang.set(printingLang, printing.text)
-                for (const p of otherPrintings) {
-                  const lang = (p.language || 'en').toLowerCase()
-                  if (!textByLang.has(lang) && p.text) textByLang.set(lang, p.text)
-                }
-
-                if (textByLang.size === 0) return null
-
-                // Active language: user-picked → URL printing's → first available
-                const activeLang = (selectedTextLang && textByLang.has(selectedTextLang))
-                  ? selectedTextLang
-                  : textByLang.has(printingLang) ? printingLang : Array.from(textByLang.keys())[0]
-                const activeText = textByLang.get(activeLang) || ''
-
-                // Sort languages with en/fr/ja priority (same as elsewhere)
-                const sortedLangs = sortPrintingsByLanguage(
-                  Array.from(textByLang.keys()).map(l => ({ language: l }))
-                ).map(o => o.language as string)
-
-                return (
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                      <h3 className="font-semibold">Card Text</h3>
-                      {textByLang.size > 1 && (
-                        <div className="flex items-center gap-1" role="tablist" aria-label="Card text language">
-                          {sortedLangs.map(lang => (
-                            <button
-                              key={lang}
-                              type="button"
-                              role="tab"
-                              aria-selected={lang === activeLang}
-                              onClick={() => setSelectedTextLang(lang)}
-                              title={`Show ${lang.toUpperCase()} text`}
-                              className={`text-lg leading-none px-1.5 py-0.5 rounded transition-all ${
-                                lang === activeLang
-                                  ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30'
-                                  : 'opacity-50 hover:opacity-100 hover:bg-gray-100 dark:hover:bg-gray-800'
-                              }`}
-                            >
-                              {languageFlag(lang)}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-sm whitespace-pre-wrap p-3 rounded
-                      bg-gray-50 dark:bg-gray-800
-                      text-gray-800 dark:text-gray-200">
-                      {activeText}
-                    </div>
-                  </div>
-                )
-              })()}
-
-              {/* Keywords - SAFE VERSION */}
-              {Array.isArray(printing.keywords) && printing.keywords.length > 0 && (
-                <div>
-                  <h3 className="font-semibold mb-2">Keywords</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {printing.keywords.map((keyword: string, index: number) => (
-                      <Badge key={`${keyword}-${index}`} variant="secondary">
-                        {keyword}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Types - SAFE VERSION */}
-              {Array.isArray(printing.types) && printing.types.length > 0 && (
-                <div>
-                  <h3 className="font-semibold mb-2">Types</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {printing.types.map((type: string, index: number) => (
-                      <Badge key={`${type}-${index}`} variant="outline">
-                        {type}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Classes - SAFE VERSION */}
-              {Array.isArray(printing.classes) && printing.classes.length > 0 && (
-                <div>
-                  <h3 className="font-semibold mb-2">Classes</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {printing.classes.map((cls: string, index: number) => (
-                      <Badge key={`${cls}-${index}`} variant="default">
-                        {cls}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Talents - SAFE VERSION */}
-              {Array.isArray(printing.talents) && printing.talents.length > 0 && (
-                <div>
-                  <h3 className="font-semibold mb-2">Talents</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {printing.talents.map((talent: string, index: number) => (
-                      <Badge key={`${talent}-${index}`} variant="destructive">
-                        {talent}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="technical" className="mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Technical Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div>
-                  <strong>Printing ID:</strong> {printing.printing_id}
-                </div>
-                <div>
-                  <strong>Card Unique ID:</strong> {printing.card_unique_id || printing.cardId}
-                </div>
-                {printing.collector_number && (
-                  <div>
-                    <strong>Card Number:</strong> {printing.collector_number}
-                  </div>
-                )}
-                <div>
-                  <strong>Set Code:</strong> {printing.set}
-                </div>
-                <div>
-                  <strong>Edition:</strong> {printing.edition}
-                </div>
-                <div>
-                  <strong>Foiling:</strong> {printing.foiling}
-                </div>
-                <div>
-                  <strong>Rarity:</strong> {printing.rarity}
-                </div>
-                {printing.color && (
-                  <div>
-                    <strong>Color:</strong> {printing.color}
-                  </div>
-                )}
-                {printing.pitch !== null && (
-                  <div>
-                    <strong>Pitch:</strong> {printing.pitch}
-                  </div>
-                )}
-                {Array.isArray(printing.artists) && printing.artists.length > 0 && (
-                  <div className="md:col-span-2">
-                    <strong>Artists:</strong> {printing.artists.join(', ')}
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
       </div>
     </>
   )
