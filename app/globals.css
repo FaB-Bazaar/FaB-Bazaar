@@ -144,6 +144,30 @@
   animation: fade-in 0.3s ease-in forwards;
 }
 
+/* --- /daily price ticker: two copies of the list, slid left by one copy --- */
+@keyframes daily-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.daily-ticker-track {
+  animation: daily-ticker-scroll 120s linear infinite;
+}
+
+.daily-ticker[data-paused="true"] .daily-ticker-track,
+.daily-ticker-viewport:hover .daily-ticker-track,
+.daily-ticker-viewport:focus-within .daily-ticker-track {
+  animation-play-state: paused;
+}
+
+/* Reduce motion: no scrolling, no duplicate, no pause button — swipe instead. */
+@media (prefers-reduced-motion: reduce) {
+  .daily-ticker-track { animation: none; }
+  .daily-ticker-track > [aria-hidden="true"],
+  .daily-ticker-toggle { display: none; }
+  .daily-ticker-viewport { overflow-x: auto; }
+}
+
 /* Fix excessive line spacing when InlineCard components appear in prose content */
 .prose p:has(span[class*="inline"]) {
   line-height: 1.75;

@@ -5,7 +5,7 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Library, Search } from "lucide-react";
+import { Library, Pause, Play, Search } from "lucide-react";
 import { PrintingMetaChips, SetLogo } from "@/components/shared/PrintingMetaChips";
 import { sortMarketMovers, type MarketSort } from "@/lib/daily/sort-market-movers";
 import {
@@ -14,6 +14,7 @@ import {
   type FoilingFilter,
   type MarketFilters,
 } from "@/lib/daily/market-movers-view";
+import { tickerMovers } from "@/lib/daily/ticker";
 import { AffiliateDisclosure } from "@/components/shared/AffiliateDisclosure";
 import { TcgAffiliateLink } from "@/components/tracking/TcgAffiliateLink";
 import type {
@@ -364,6 +365,42 @@ function previewFor(el: HTMLElement, url: string, name: string): CardPreview {
   return { url, name, top, left: rect.right + 12 };
 }
 
+// Under a ticker item: centred on it, kept inside the window.
+function previewBelow(el: HTMLElement, url: string, name: string): CardPreview {
+  const rect = el.getBoundingClientRect();
+  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
+  const centred = rect.left + rect.width / 2 - PREVIEW_WIDTH / 2;
+  const left = Math.max(8, Math.min(centred, Math.max(8, viewportWidth - PREVIEW_WIDTH - 8)));
+  return { url, name, top: rect.bottom + 8, left };
+}
+
+// The preview is pinned to where the hovered element was; drop it once the page moves.
+function useCardPreview() {
+  const [preview, setPreview] = React.useState<CardPreview | null>(null);
+  React.useEffect(() => {
+    if (!preview) return;
+    const clear = () => setPreview(null);
+    window.addEventListener("scroll", clear, { passive: true });
+    return () => window.removeEventListener("scroll", clear);
+  }, [preview]);
+  return [preview, setPreview] as const;
+}
+
+function CardPreviewOverlay({ preview }: { preview: CardPreview | null }) {
+  if (!preview) return null;
+  return (
+    <div
+      data-testid="card-preview"
+      aria-hidden="true"
+      style={{ top: preview.top, left: preview.left, width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }}
+      className="hidden md:block fixed z-50 pointer-events-none rounded-xl overflow-hidden shadow-2xl ring-1 ring-black/20 bg-gray-100 dark:bg-gray-700"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={preview.url} alt="" className="h-full w-full object-cover" />
+    </div>
+  );
+}
+
 // One market mover, spelled out in words: was → now, then the change.
 function MarketRow({ m, onPreview }: { m: MarketMoverDTO; onPreview: (preview: CardPreview | null) => void }) {
   const router = useRouter();
@@ -483,14 +520,7 @@ function MarketMovers({ lists }: { lists: Array<{ signal: SignalType; movers: Ma
   const [sortChoice, setSortChoice] = React.useState<MarketSortChoice>("default");
   // Filters stay put across tabs: "$20+" is a statement about what you care about.
   const [filters, setFilters] = React.useState<MarketFilters>(NO_MARKET_FILTERS);
-  const [preview, setPreview] = React.useState<CardPreview | null>(null);
-  // The preview is pinned to where the thumbnail was; drop it once the page moves.
-  React.useEffect(() => {
-    if (!preview) return;
-    const clear = () => setPreview(null);
-    window.addEventListener("scroll", clear, { passive: true });
-    return () => window.removeEventListener("scroll", clear);
-  }, [preview]);
+  const [preview, setPreview] = useCardPreview();
   const current = available.find((l) => l.signal === active) ?? available[0];
   if (!current) return null;
 
@@ -503,7 +533,7 @@ function MarketMovers({ lists }: { lists: Array<{ signal: SignalType; movers: Ma
   const hidden = sorted.length - rows.length;
 
   return (
-    <div>
+    <div data-testid="market-movers">
       <div role="tablist" aria-label="Market signals" className="flex flex-wrap gap-1 mb-2">
         {available.map(({ signal, movers }) => {
           const selected = signal === current.signal;
@@ -584,18 +614,98 @@ function MarketMovers({ lists }: { lists: Array<{ signal: SignalType; movers: Ma
         </button>
       )}
       <StillClimbing movers={repeats} />
-      {preview && (
-        <div
-          data-testid="card-preview"
-          aria-hidden="true"
-          style={{ top: preview.top, left: preview.left, width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }}
-          className="hidden md:block fixed z-50 pointer-events-none rounded-xl overflow-hidden shadow-2xl ring-1 ring-black/20 bg-gray-100 dark:bg-gray-700"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview.url} alt="" className="h-full w-full object-cover" />
-        </div>
-      )}
+      <CardPreviewOverlay preview={preview} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ticker — last night's moves scrolling under the navbar
+// ---------------------------------------------------------------------------
+
+const TICKER_PAUSED_KEY = "daily-ticker-paused";
+// Constant reading speed whatever the number of movers.
+const TICKER_SECONDS_PER_ITEM = 5;
+
+function TickerItems({
+  movers, onPreview, hidden = false,
+}: {
+  movers: MarketMoverDTO[];
+  onPreview: (preview: CardPreview | null) => void;
+  hidden?: boolean;
+}) {
+  return (
+    <ul className="flex shrink-0 items-center" aria-hidden={hidden || undefined}>
+      {movers.map((m) => (
+        <li key={m.printingId} className="shrink-0">
+          <Link
+            href={`/printing/${m.printingId}`}
+            tabIndex={hidden ? -1 : undefined}
+            onMouseEnter={(e) => {
+              if (m.imageUrl) onPreview(previewBelow(e.currentTarget, m.imageUrl, m.displayName));
+            }}
+            onMouseLeave={() => onPreview(null)}
+            className="flex items-center gap-2 px-5 py-2 text-sm whitespace-nowrap hover:bg-gray-100 dark:hover:bg-gray-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+          >
+            <SetLogo set={m.set} size="sm" />
+            <span className="text-gray-700 dark:text-gray-300">{m.displayName}</span>{" "}
+            <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">{formatPrice(m.pAtSignal)}</span>{" "}
+            <span className={`tabular-nums ${impactColor(m.pctChange ?? 0)}`}>{formatPctChange(m.pctChange)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The list is rendered twice and slid left by one copy's width, so the loop has
+// no seam. It stops under the pointer, on keyboard focus and via the button
+// (remembered on this device); with "reduce motion" it is a plain scrollable row.
+function PriceTicker({ movers }: { movers: MarketMoverDTO[] }) {
+  const [paused, setPaused] = React.useState(false);
+  const [preview, setPreview] = useCardPreview();
+  React.useEffect(() => {
+    try {
+      if (window.localStorage.getItem(TICKER_PAUSED_KEY) === "1") setPaused(true);
+    } catch { /* storage blocked: keep the default */ }
+  }, []);
+  if (movers.length === 0) return null;
+
+  const toggle = () => {
+    const next = !paused;
+    setPaused(next);
+    try {
+      window.localStorage.setItem(TICKER_PAUSED_KEY, next ? "1" : "0");
+    } catch { /* not remembered, still paused for this visit */ }
+  };
+
+  return (
+    <section
+      data-testid="price-ticker"
+      data-paused={paused ? "true" : "false"}
+      aria-label="Last night's price movers"
+      className="daily-ticker flex items-stretch bg-white dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700"
+    >
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={paused ? "Play price ticker" : "Pause price ticker"}
+        className="daily-ticker-toggle shrink-0 px-3 border-r border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+      >
+        {paused ? <Play className="w-3.5 h-3.5" aria-hidden="true" /> : <Pause className="w-3.5 h-3.5" aria-hidden="true" />}
+      </button>
+      <div className="daily-ticker-viewport min-w-0 flex-1 overflow-hidden">
+        <div
+          className="daily-ticker-track flex w-max"
+          style={{ animationDuration: `${movers.length * TICKER_SECONDS_PER_ITEM}s` }}
+        >
+          <TickerItems movers={movers} onPreview={setPreview} />
+          <TickerItems movers={movers} onPreview={setPreview} hidden />
+        </div>
+      </div>
+      {/* Outside the track: a transformed ancestor would capture position: fixed. */}
+      <CardPreviewOverlay preview={preview} />
+    </section>
   );
 }
 
@@ -645,6 +755,7 @@ export function DailyMoversView({
 
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900">
+      <PriceTicker movers={tickerMovers(market)} />
       <AffiliateDisclosure />
       <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 py-8">
         {/* Header */}

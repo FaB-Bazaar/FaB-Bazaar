@@ -6,7 +6,7 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import type { DailyMoverDTO, MarketMoverDTO, MarketMoversDTO, MoversInCollectionDTO } from '@/lib/services/contracts/IDailyMoversService'
 
 const routerPush = vi.fn()
@@ -52,6 +52,8 @@ function userMover(over: Partial<DailyMoverDTO> = {}): DailyMoverDTO {
   return { ...marketMover(), quantity: 2, binderId: 'b1', binderName: 'Main', dollarImpact: 5, decks: [], ...over }
 }
 
+// The ticker repeats names and prices, so market-list assertions look inside the list.
+const marketList = () => within(screen.getByTestId('market-movers'))
 const buyLinks = () => screen.queryAllByRole('link', { name: /buy/i })
 const affiliateFeatures = () =>
   (window.gtag as ReturnType<typeof vi.fn>).mock.calls
@@ -204,14 +206,14 @@ describe('/daily around the market — tabs over one list', () => {
     expect(tabs).toEqual(['Top Gainers1', 'Breakouts1', 'Top Decliners1'])
     expect(screen.getByRole('tab', { name: /Top Gainers/ })).toHaveAttribute('aria-selected', 'true')
     expect(marketNames()).toEqual(['Soul Shackle'])
-    expect(screen.queryByText('Aurora')).toBeNull()
+    expect(marketList().queryByText('Aurora')).toBeNull()
   })
 
   it('switches the list when another tab is picked', () => {
     render(<DailyMoversView signedIn={false} userMovers={null} market={market} error={null} />)
     fireEvent.click(screen.getByRole('tab', { name: /Top Decliners/ }))
     expect(marketNames()).toEqual(['Aurora'])
-    expect(screen.queryByText('Soul Shackle')).toBeNull()
+    expect(marketList().queryByText('Soul Shackle')).toBeNull()
   })
 
   it('shows 12 rows, then the rest behind "Show N more"', () => {
@@ -332,7 +334,7 @@ describe('/daily market list — a row spells the move out', () => {
     expect(slot.className).toMatch(/\bhidden\b/)
     expect(slot.className).toMatch(/\bsm:flex\b/)
     // Order in the row: prices, then the logo slot, then the buy link.
-    const price = screen.getByText('$26.00')
+    const price = marketList().getByText('$26.00')
     const buy = buyLinks()[0]
     expect(price.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(buy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -354,7 +356,7 @@ describe('/daily market list — rows are interactive', () => {
 
   it('opens the printing when the row is clicked anywhere', () => {
     render(<DailyMoversView signedIn={false} userMovers={null} market={market} error={null} />)
-    fireEvent.click(screen.getByText('$12.50'))
+    fireEvent.click(marketList().getByText('$12.50'))
     expect(routerPush).toHaveBeenCalledWith('/printing/p9')
   })
 
@@ -561,3 +563,79 @@ describe('/daily — last night first, repeats collapsed', () => {
     expect(still.textContent).toMatch(/day 7/)
   })
 });
+
+describe('/daily ticker', () => {
+  const decliner = marketMover({
+    printingId: 'p2', displayName: 'Command and Conquer', signalType: 'top_decliner',
+    pAtSignal: 60, refPrice: 100, dollarChange: -40, pctChange: -40,
+  })
+  const withDecliner: MarketMoversDTO = { ...marketDto([marketMover()]), totalCount: 2, decliners: [decliner] }
+
+  beforeEach(() => { window.localStorage.clear() })
+
+  it("shows last night's movers with price and change, linked to the printing", () => {
+    render(<DailyMoversView signedIn={false} userMovers={null} market={withDecliner} error={null} />)
+    const ticker = screen.getByTestId('price-ticker')
+    const links = within(ticker).getAllByRole('link')
+    // Biggest move first; the looping duplicate is hidden from assistive tech.
+    expect(links.map((l) => l.textContent)).toEqual([
+      expect.stringMatching(/Command and Conquer.*\$60\.00.*-40%/),
+      expect.stringMatching(/Enlightened Strike.*\$12\.50.*\+25%/),
+    ])
+    expect(links[0]).toHaveAttribute('href', '/printing/p2')
+  })
+
+  it('still shows the cards you own (the ticker is the whole market)', () => {
+    const mine: MoversInCollectionDTO = {
+      asOfDate: '2026-09-18', totalCount: 1, totalImpact: 5, dayImpact: 5, dayCount: 1,
+      gainers: [userMover()], decliners: [], breakouts: [], steadyRisers: [],
+    }
+    render(<DailyMoversView signedIn={true} userMovers={mine} market={marketDto([marketMover()])} error={null} />)
+    expect(within(screen.getByTestId('price-ticker')).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it('keeps the TCGplayer affiliate message on the page, under the ticker', () => {
+    render(<DailyMoversView signedIn={false} userMovers={null} market={withDecliner} error={null} />)
+    const disclosure = screen.getByText(/affiliate tracking/)
+    expect(screen.getByTestId('price-ticker').compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('is absent when nothing moved in the last 24 hours', () => {
+    const quiet: MarketMoversDTO = {
+      ...marketDto([]), breakouts: [marketMover({ signalType: 'breakout' })],
+    }
+    render(<DailyMoversView signedIn={false} userMovers={null} market={quiet} error={null} />)
+    expect(screen.queryByTestId('price-ticker')).toBeNull()
+  })
+
+  it('shows the card image under a ticker item while the mouse is over it', () => {
+    const pictured = marketDto([marketMover({ imageUrl: 'https://img.test/es.webp' })])
+    render(<DailyMoversView signedIn={false} userMovers={null} market={pictured} error={null} />)
+    const ticker = screen.getByTestId('price-ticker')
+    const item = within(ticker).getByRole('link')
+    expect(within(ticker).queryByTestId('card-preview')).toBeNull()
+    fireEvent.mouseEnter(item)
+    expect(within(ticker).getByTestId('card-preview').querySelector('img')).toHaveAttribute('src', 'https://img.test/es.webp')
+    fireEvent.mouseLeave(item)
+    expect(within(ticker).queryByTestId('card-preview')).toBeNull()
+  })
+
+  it('shows no preview for a ticker item without an image', () => {
+    render(<DailyMoversView signedIn={false} userMovers={null} market={marketDto([marketMover()])} error={null} />)
+    const ticker = screen.getByTestId('price-ticker')
+    fireEvent.mouseEnter(within(ticker).getByRole('link'))
+    expect(within(ticker).queryByTestId('card-preview')).toBeNull()
+  })
+
+  it('can be paused, and stays paused on the next visit', () => {
+    const { unmount } = render(<DailyMoversView signedIn={false} userMovers={null} market={withDecliner} error={null} />)
+    expect(screen.getByTestId('price-ticker')).toHaveAttribute('data-paused', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause price ticker' }))
+    expect(screen.getByTestId('price-ticker')).toHaveAttribute('data-paused', 'true')
+    unmount()
+
+    render(<DailyMoversView signedIn={false} userMovers={null} market={withDecliner} error={null} />)
+    expect(screen.getByTestId('price-ticker')).toHaveAttribute('data-paused', 'true')
+    expect(screen.getByRole('button', { name: 'Play price ticker' })).toBeTruthy()
+  })
+})
