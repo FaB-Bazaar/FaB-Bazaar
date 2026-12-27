@@ -99,7 +99,7 @@ function TraitSelect({ label, allLabel, value, options, onChange }: {
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
         className={
-          `rounded-md border py-2 pl-3 pr-8 text-base ${FOCUS} ` +
+          `w-44 rounded-md border py-2 pl-3 pr-8 text-base ${FOCUS} ` +
           (value
             ? "border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-200"
             : "border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100")
@@ -228,7 +228,9 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
             </Segment>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label="Opposing heroes">
+        {/* Always a line of its own, with fixed-width pickers: picking a class
+            must not re-wrap the controls and push the table down. */}
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label="Opposing heroes">
           <TraitSelect label="Opposing class" allLabel="All classes" value={heroClass} options={traitOptions.classes} onChange={setChosenClass} />
           <TraitSelect label="Talent" allLabel="All talents" value={talent} options={traitOptions.talents} onChange={setChosenTalent} />
           {filtered && (
