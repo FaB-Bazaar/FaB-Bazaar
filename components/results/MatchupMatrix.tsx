@@ -13,9 +13,11 @@ import {
   heatColor,
   opponentTraitOptions,
   sortMatrixRows,
+  tierMatchups,
   winRatePct,
   type FormatGroup,
   type MatchupTally,
+  type MatrixRow,
   type WinLoss,
 } from "@/lib/results/matchup-matrix";
 
@@ -142,7 +144,109 @@ function ResultCell({ record, opponent, label, strong }: {
   );
 }
 
+// A row's opposing heroes grouped into win-rate tiers, best first: the answer
+// to "what am I good against?" without scanning a wide table.
+function TierList({ row, heroes }: { row: MatrixRow; heroes: Record<string, MatrixHero> }) {
+  const heroName = (id: string) => heroes[id]?.name ?? id;
+  const tiers = tierMatchups(row);
+  const totalPct = winRatePct(row.total.wins, row.total.games);
+  const title = row.deckName ?? heroName(row.hero);
+  // Chips show the short name ("Kano"), unless two opposing heroes share it
+  // (Arakni, Huntsman / Arakni, Marionette) — then the full name.
+  const shortName = (id: string) => heroName(id).split(",")[0];
+  const shortNameUses = new Map<string, number>();
+  for (const id of Object.keys(row.cells)) shortNameUses.set(shortName(id), (shortNameUses.get(shortName(id)) ?? 0) + 1);
+  const chipName = (id: string) => ((shortNameUses.get(shortName(id)) ?? 0) > 1 ? heroName(id) : shortName(id));
+  return (
+    <section
+      data-row={row.key}
+      aria-label={title}
+      className="overflow-hidden rounded-lg border border-gray-300 dark:border-gray-700"
+    >
+      <div className="flex flex-wrap items-center gap-3 bg-gray-100 px-3 py-2 dark:bg-gray-900">
+        <HeroAvatar hero={heroes[row.hero]} id={row.hero} />
+        <div className="min-w-0 flex-1">
+          {row.deckPublicId ? (
+            <>
+              <Link
+                href={`/decks/${row.deckPublicId}`}
+                className={`block truncate text-base font-semibold text-blue-700 hover:underline dark:text-blue-300 ${FOCUS}`}
+              >
+                {row.deckName}
+              </Link>
+              <div className="truncate text-sm text-gray-700 dark:text-gray-300">{heroName(row.hero)}</div>
+            </>
+          ) : (
+            <h2 className="truncate text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h2>
+          )}
+        </div>
+        {totalPct !== null && (
+          <div data-total className="text-base text-gray-900 dark:text-gray-100">
+            <span className="font-bold">{totalPct}%</span> overall · {formatCount(row.total.games)}{" "}
+            {row.total.games === 1 ? "game" : "games"}
+          </div>
+        )}
+      </div>
+      {tiers.map(({ tier, matchups }) => (
+        <div
+          key={tier.id}
+          data-tier={tier.id}
+          role="group"
+          aria-label={`${tier.label}, ${tier.range}`}
+          className="flex border-t border-gray-300 dark:border-gray-700"
+        >
+          <div
+            style={{ backgroundColor: heatColor((tier.minPct + tier.maxPct) / 2) }}
+            className="flex w-28 shrink-0 flex-col justify-center px-3 py-2"
+          >
+            <div className="text-base font-bold text-gray-900 dark:text-gray-100">{tier.label}</div>
+            <div className="text-sm text-gray-700 dark:text-gray-300">{tier.range}</div>
+          </div>
+          <ul className="flex flex-1 flex-wrap gap-2 p-2">
+            {matchups.map((m) => {
+              const losses = m.games - m.wins;
+              const name = heroName(m.opponentHero);
+              return (
+                <li
+                  key={m.opponentHero}
+                  data-opponent={m.opponentHero}
+                  title={`vs ${name}: ${m.wins} ${m.wins === 1 ? "win" : "wins"}, ${losses} ${losses === 1 ? "loss" : "losses"}`}
+                  style={{ backgroundColor: heatColor(m.pct) }}
+                  className="flex w-48 items-center gap-2 rounded-md border border-gray-300 px-2 py-1.5 dark:border-gray-700"
+                >
+                  <HeroAvatar hero={heroes[m.opponentHero]} id={m.opponentHero} />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                      {chipName(m.opponentHero)}
+                    </div>
+                    <div className="whitespace-nowrap text-sm leading-tight text-gray-700 dark:text-gray-300">
+                      <span className="text-base font-bold text-gray-900 dark:text-gray-100">{m.pct}%</span>{" "}
+                      · {formatCount(m.games)} {m.games === 1 ? "game" : "games"}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+type View = "tiers" | "grid";
+const VIEW_KEY = "results-matrix-view";
+
 export default function MatchupMatrix({ tallies, heroes }: Props) {
+  // Only ever rendered in the browser (after the results load), so reading the
+  // remembered view here cannot disagree with server HTML.
+  const [view, setView] = useState<View>(() => {
+    try { return window.localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "tiers"; } catch { return "tiers"; }
+  });
+  const chooseView = (next: View) => {
+    setView(next);
+    try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* private mode */ }
+  };
   const [groupBy, setGroupBy] = useState<"hero" | "deck">("hero");
   const [chosenFormat, setChosenFormat] = useState<FormatGroup | "all" | null>(null);
   const [sort, setSort] = useState<{ column: string; direction: "asc" | "desc" } | null>(null);
@@ -212,6 +316,10 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="View">
+          <Segment pressed={view === "tiers"} onClick={() => chooseView("tiers")}>Tiers</Segment>
+          <Segment pressed={view === "grid"} onClick={() => chooseView("grid")}>Grid</Segment>
+        </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Rows">
           <Segment pressed={groupBy === "hero"} onClick={() => { setGroupBy("hero"); setSort(null); }}>By hero</Segment>
           <Segment pressed={groupBy === "deck"} onClick={() => { setGroupBy("deck"); setSort(null); }}>By deck</Segment>
@@ -249,6 +357,10 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
         <p className="rounded-lg border border-gray-300 px-4 py-6 text-base text-gray-700 dark:border-gray-700 dark:text-gray-300">
           No games against {[talent, heroClass].filter(Boolean).map((s) => capitalize(s!)).join(" ")} heroes here.
         </p>
+      ) : view === "tiers" ? (
+        <div className="space-y-4">
+          {rows.map((row) => <TierList key={row.key} row={row} heroes={heroes} />)}
+        </div>
       ) : (
       <div className="overflow-x-auto rounded-lg border border-gray-300 dark:border-gray-700">
         <table className="border-collapse text-left">
@@ -323,8 +435,9 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
       </div>
       )}
       <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
-        Each cell is your win rate with the number of games under it. Red is below 50%, green is above.
-        Opposing heroes are ordered by how often you played them.
+        {view === "tiers"
+          ? "Opposing heroes are grouped by your win rate against them, best first. Inside a tier, the higher win rate comes first, then the hero you played more."
+          : "Each cell is your win rate with the number of games under it. Red is below 50%, green is above. Opposing heroes are ordered by how often you played them."}
         {filtered ? " Totals count only the heroes shown." : ""}
       </p>
     </div>

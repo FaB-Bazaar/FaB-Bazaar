@@ -185,3 +185,40 @@ export function heatColor(pct: number): string {
   if (pct === 50) return `rgba(148, 163, 184, ${alpha})`;
   return pct < 50 ? `rgba(239, 68, 68, ${alpha})` : `rgba(34, 197, 94, ${alpha})`;
 }
+
+/** A band of win rates, in the whole percentages the page prints. */
+export interface MatchupTier {
+  id: 'strong' | 'good' | 'even' | 'tough' | 'bad';
+  label: string;
+  range: string;
+  minPct: number;
+  maxPct: number;
+}
+
+/** Best first. Every percentage 0–100 is in exactly one tier. */
+export const MATCHUP_TIERS: MatchupTier[] = [
+  { id: 'strong', label: 'Strong', range: '70% and up', minPct: 70, maxPct: 100 },
+  { id: 'good', label: 'Good', range: '55–69%', minPct: 55, maxPct: 69 },
+  { id: 'even', label: 'Even', range: '45–54%', minPct: 45, maxPct: 54 },
+  { id: 'tough', label: 'Tough', range: '31–44%', minPct: 31, maxPct: 44 },
+  { id: 'bad', label: 'Bad', range: '30% and under', minPct: 0, maxPct: 30 },
+];
+
+export interface TieredMatchup extends WinLoss { opponentHero: string; pct: number }
+
+/**
+ * One row's opposing heroes sorted into win-rate tiers, best tier first; tiers
+ * with no heroes are left out. A hero is filed by the rounded percentage the
+ * page shows. Inside a tier: higher win rate first, then more games.
+ */
+export function tierMatchups(row: MatrixRow): { tier: MatchupTier; matchups: TieredMatchup[] }[] {
+  const matchups: TieredMatchup[] = [];
+  for (const [opponentHero, record] of Object.entries(row.cells)) {
+    const pct = winRatePct(record.wins, record.games);
+    if (pct !== null) matchups.push({ opponentHero, games: record.games, wins: record.wins, pct });
+  }
+  matchups.sort((a, b) => b.pct - a.pct || b.games - a.games || a.opponentHero.localeCompare(b.opponentHero));
+  return MATCHUP_TIERS
+    .map((tier) => ({ tier, matchups: matchups.filter((m) => m.pct >= tier.minPct && m.pct <= tier.maxPct) }))
+    .filter((t) => t.matchups.length > 0);
+}

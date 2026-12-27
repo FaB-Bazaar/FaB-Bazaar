@@ -10,6 +10,8 @@ import {
   formatGroupOf,
   heatColor,
   sortMatrixRows,
+  tierMatchups,
+  MATCHUP_TIERS,
   winRatePct,
   type MatchupTally,
 } from './matchup-matrix';
@@ -204,5 +206,55 @@ describe('filtering opposing heroes by class and talent', () => {
     );
     expect(matrix.columns.map((c) => c.opponentHero)).toEqual(['zen', 'katsu']);
     expect(matrix.total).toEqual({ games: 4, wins: 1 });
+  });
+});
+
+describe('tierMatchups', () => {
+  const m = buildMatchupMatrix(
+    [
+      tally({ opponentHero: 'kano', games: 2, wins: 2 }),
+      tally({ opponentHero: 'bravo', games: 1, wins: 1 }),
+      tally({ opponentHero: 'oldhim', games: 4, wins: 3 }),
+      tally({ opponentHero: 'katsu', games: 3, wins: 2 }),
+      tally({ opponentHero: 'briar', games: 6, wins: 3 }),
+      tally({ opponentHero: 'iyslander', games: 3, wins: 1 }),
+      tally({ opponentHero: 'fai', games: 4, wins: 1 }),
+      tally({ opponentHero: 'zen', games: 1, wins: 0 }),
+    ],
+    { groupBy: 'hero', format: 'all' },
+  );
+  const tiers = tierMatchups(m.rows[0]);
+
+  it('puts each opposing hero in the tier its win rate falls in, best tier first', () => {
+    expect(tiers.map((t) => [t.tier.id, t.matchups.map((x) => x.opponentHero)])).toEqual([
+      ['strong', ['kano', 'bravo', 'oldhim']],
+      ['good', ['katsu']],
+      ['even', ['briar']],
+      ['tough', ['iyslander']],
+      ['bad', ['fai', 'zen']],
+    ]);
+  });
+
+  it('orders a tier by win rate, then by games played', () => {
+    // kano and bravo are both 100%; kano has more games. oldhim is 75%.
+    expect(tiers[0].matchups.map((x) => x.pct)).toEqual([100, 100, 75]);
+    expect(tiers[0].matchups.map((x) => x.games)).toEqual([2, 1, 4]);
+  });
+
+  it('leaves out tiers with no heroes', () => {
+    const one = buildMatchupMatrix([tally({ opponentHero: 'kano', games: 2, wins: 1 })], { groupBy: 'hero', format: 'all' });
+    expect(tierMatchups(one.rows[0]).map((t) => t.tier.id)).toEqual(['even']);
+  });
+
+  it('files a hero by the percentage shown, so the tier label never contradicts the number', () => {
+    // 5 of 11 is 45.45% — shown as 45%, which the "even" tier (45–54%) covers.
+    const edge = buildMatchupMatrix([tally({ opponentHero: 'kano', games: 11, wins: 5 })], { groupBy: 'hero', format: 'all' });
+    expect(tierMatchups(edge.rows[0])[0].tier.id).toBe('even');
+  });
+
+  it('every percentage from 0 to 100 belongs to exactly one tier', () => {
+    for (let pct = 0; pct <= 100; pct++) {
+      expect(MATCHUP_TIERS.filter((t) => pct >= t.minPct && pct <= t.maxPct)).toHaveLength(1);
+    }
   });
 });
