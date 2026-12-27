@@ -37,12 +37,15 @@ const AffiliateDisclosure = () => {
   return (
     <div className="container mx-auto px-2 sm:px-4 mt-2 sm:mt-4">
       <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-2 sm:p-3">
-        <div className="flex items-start gap-2 sm:gap-3">
-          <img
-            src="https://imagedelivery.net/jR5MG4_30kkyiS4RKxXOPg/596dace2-8614-4efc-b58d-0b0ebdc0d300/public"
-            alt="TCGPlayer"
-            className="h-4 w-auto sm:h-5 mt-0.5 flex-shrink-0"
-          />
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* The CDN wordmark is white: a dark pill keeps it readable in light mode. */}
+          <span data-testid="tcgplayer-wordmark" className="flex-shrink-0 rounded bg-gray-900 px-1.5 py-1">
+            <img
+              src="https://imagedelivery.net/jR5MG4_30kkyiS4RKxXOPg/596dace2-8614-4efc-b58d-0b0ebdc0d300/public"
+              alt="TCGPlayer"
+              className="h-4 w-auto sm:h-5"
+            />
+          </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs sm:text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
               {consentOptions.advertising ? (
@@ -375,12 +378,37 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
         {/* LEFT: actions, printings selector, tabs */}
         <div className="order-2 xl:order-1 space-y-4 min-w-0">
           {/* All 4 actions in one row on lg+, 2×2 on mobile */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {/* Signed out: one clear way forward instead of four dead buttons */}
+          {!user && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/20">
+              <Link
+                href={`/auth/login?callbackUrl=${encodeURIComponent(`/printing/${resolvedParams.printing_id}`)}`}
+                className="inline-flex h-10 items-center rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                Sign in to add this card
+              </Link>
+              <span className="text-sm text-gray-800 dark:text-gray-200">
+                Track it in your collection, put it on your wants list, and see who has it for trade.
+              </span>
+            </div>
+          )}
+          <div data-testid="printing-actions" className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <Button
+              onClick={() => setShowBinderSelector(true)}
+              disabled={!user}
+              className="h-10 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add to Collection
+            </Button>
             <Button
               onClick={handleAddToWants}
               disabled={addingToWants || !user}
-              variant={addedToWants ? "default" : "outline"}
-              size="sm"
+              variant="outline"
+              className={
+                "h-10 border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700" +
+                (addedToWants ? " border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300" : "")
+              }
             >
               {addingToWants ? "Adding..." : addedToWants ? (
                 <><Heart className="mr-1.5 h-4 w-4 fill-current" />Added!</>
@@ -388,21 +416,12 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 <><Heart className="mr-1.5 h-4 w-4" />Add to Wants</>
               )}
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setShowBinderSelector(true)}
-              disabled={!user}
-              size="sm"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Add to Collection
-            </Button>
             {printing.printing_id && (
               <WhoHasDropdown
                 printingId={printing.printing_id}
                 cardName={printing.display_name || printing.name}
                 searchMode="printing"
-                className="w-full justify-center !p-2 hover:bg-blue-50 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-700 hover:border-blue-300 dark:hover:border-blue-600 rounded text-sm font-medium"
+                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 buttonText="Who Has This"
               />
             )}
@@ -411,7 +430,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 cardUniqueId={printing.card_unique_id}
                 cardName={printing.display_name || printing.name}
                 searchMode="unique"
-                className="w-full justify-center !p-2 hover:bg-purple-50 dark:hover:bg-purple-900 border border-purple-200 dark:border-purple-700 hover:border-purple-300 dark:hover:border-purple-600 rounded text-sm font-medium"
+                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 buttonText="Who Has Any Version"
               />
             )}
@@ -421,11 +440,11 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
           <WantsAddTargetPicker />
 
           {/* All printings selector — pick a sibling to update the rail preview */}
-          <div className="border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
+          <div className="border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden bg-white dark:bg-gray-900">
             <div className="p-3 border-b border-gray-300 dark:border-gray-700 flex items-center justify-between">
-              <h2 className="font-semibold text-sm">All Printings</h2>
+              <h2 className="font-semibold text-sm text-gray-900 dark:text-gray-100">All Printings</h2>
               {otherPrintings.length > 0 && (
-                <span className="text-xs text-gray-500">{otherPrintings.length} total</span>
+                <span className="text-xs text-gray-600 dark:text-gray-400">{otherPrintings.length} total</span>
               )}
             </div>
             <div className="p-3 max-h-[420px] overflow-y-auto">
@@ -450,8 +469,8 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                         <div key={lang}>
                           <div className="flex items-center gap-2 mb-2 pb-1 border-b border-gray-300 dark:border-gray-700">
                             <span className="text-base" aria-label={`Language: ${lang}`}>{languageFlag(lang)}</span>
-                            <h3 className="font-semibold text-xs">{languageName(lang)}</h3>
-                            <span className="text-xs text-gray-500">({items.length})</span>
+                            <h3 className="font-semibold text-xs text-gray-900 dark:text-gray-100">{languageName(lang)}</h3>
+                            <span className="text-xs text-gray-600 dark:text-gray-400">({items.length})</span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-1.5">
                             {items.map((p: any) => {
@@ -478,14 +497,14 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                                   onClick={() => setSelectedSiblingId(pid)}
                                   className={`w-full flex items-center gap-2 p-2 rounded border text-left transition-colors ${
                                     isSelected
-                                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
-                                      : 'border-gray-300 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600 hover:bg-gray-50 dark:hover:bg-gray-800/40'
+                                      ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-900/30 dark:ring-blue-400'
+                                      : 'border-gray-300 bg-gray-50 hover:border-blue-400 hover:bg-white dark:border-gray-700 dark:bg-gray-800 dark:hover:border-blue-500 dark:hover:bg-gray-700'
                                   }`}
                                 >
                                   <div className="w-9 h-12 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-gray-800">
                                     <img src={p.image_url || '/placeholder.svg'} alt="" className="w-full h-full object-cover" loading="lazy" />
                                   </div>
-                                  <div className="flex-1 min-w-0 text-xs space-y-0.5">
+                                  <div className="flex-1 min-w-0 text-xs space-y-0.5 text-gray-900 dark:text-gray-100">
                                     <div className="flex items-center gap-1 font-medium">
                                       <span className="truncate">{setName}</span>
                                       {isCurrent && <Badge className="text-[9px] px-1 py-0 ml-auto flex-shrink-0">Current</Badge>}
@@ -498,10 +517,10 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                                     </div>
                                     <div className="flex items-center justify-between gap-2 text-[10px]">
                                       {p.collector_number && (
-                                        <span className="font-mono text-gray-500">{p.collector_number}</span>
+                                        <span className="font-mono text-gray-600 dark:text-gray-400">{p.collector_number}</span>
                                       )}
                                       {priceLabel && (
-                                        <span className="tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">{priceLabel}</span>
+                                        <span className="tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">{priceLabel}</span>
                                       )}
                                     </div>
                                   </div>
@@ -517,12 +536,6 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
               )}
             </div>
           </div>
-
-          {!user && (
-            <div className="text-center text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-3 rounded">
-              <Link href="/login" className="text-blue-600 hover:underline">Log in</Link>{" "}to add this card to your wants list or collection.
-            </div>
-          )}
 
           {/* Binder Selector Modal */}
           {showBinderSelector && printing && (
@@ -592,19 +605,40 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                   )}
                 </div>
 
+                {/* The main action of the rail: straight under the card. */}
+                {rail.tcgplayer_url && (
+                  <TcgAffiliateLink
+                    tcgplayerUrl={rail.tcgplayer_url}
+                    feature="PrintingRailBuy"
+                    className="flex h-11 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 text-base font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+                    title={`Buy ${rail.display_name || rail.name} on TCGplayer`}
+                  >
+                    <span>Buy on</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://imagedelivery.net/jR5MG4_30kkyiS4RKxXOPg/596dace2-8614-4efc-b58d-0b0ebdc0d300/public"
+                      alt="TCGplayer"
+                      className="h-4 w-auto"
+                    />
+                    {rail.tcg_low != null && rail.tcg_low > 0 && (
+                      <span className="ml-auto tabular-nums">{formatPrice(rail.tcg_low)}</span>
+                    )}
+                  </TcgAffiliateLink>
+                )}
+
                 {setLogo && (
                   <div className="flex justify-center">
                     <img
                       src={setLogo}
                       alt={rail.set?.toUpperCase() || ''}
                       title={rail.set?.toUpperCase() || ''}
-                      className="h-10 w-auto object-contain"
+                      className="h-10 w-auto object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]"
                     />
                   </div>
                 )}
 
                 <div>
-                  <div className="text-sm font-semibold text-gray-900 dark:text-white">
+                  <div data-testid="rail-printing-name" className="text-sm font-semibold text-gray-900 dark:text-white">
                     {rail.display_name || rail.name}
                     {rail.collector_number && (
                       <span className="font-normal text-gray-500 dark:text-gray-400 font-mono"> — {rail.collector_number}</span>
@@ -645,22 +679,6 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                       </span>
                     )}
                   </div>
-                )}
-
-                {rail.tcgplayer_url && (
-                  <TcgAffiliateLink
-                    tcgplayerUrl={rail.tcgplayer_url}
-                    feature="PrintingRailBuy"
-                    className="flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 transition-colors"
-                    title={`Buy ${rail.display_name || rail.name} on TCGplayer`}
-                  >
-                    <span>Buy on TCGplayer</span>
-                    {rail.tcg_low != null && rail.tcg_low > 0 && (
-                      <span className="ml-auto tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {formatPrice(rail.tcg_low)}
-                      </span>
-                    )}
-                  </TcgAffiliateLink>
                 )}
 
                 {isViewingDifferent && (
