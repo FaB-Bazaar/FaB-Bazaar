@@ -371,13 +371,13 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
   return (
     <>
       <AffiliateDisclosure />
-      <div className="container mx-auto py-6 px-4 max-w-7xl 2xl:max-w-[1500px]">
+      <div className="container mx-auto py-4 px-4 max-w-7xl 2xl:max-w-[1500px]">
       {/* Main content: a large card on the left, actions + the list of printings to its right */}
-      <div className="grid grid-cols-1 xl:grid-cols-[380px_minmax(0,1fr)] 2xl:grid-cols-[430px_minmax(0,1fr)] gap-6 mb-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[310px_minmax(0,1fr)] 2xl:grid-cols-[350px_minmax(0,1fr)] gap-5 mb-6">
 
 
         {/* RIGHT: actions, list of printings */}
-        <div className="order-2 space-y-4 min-w-0">
+        <div className="order-2 space-y-3 min-w-0">
           {/* All 4 actions in one row on lg+, 2×2 on mobile */}
           {/* Signed out: one clear way forward instead of four dead buttons */}
           {!user && (
@@ -397,7 +397,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
             <Button
               onClick={() => setShowBinderSelector(true)}
               disabled={!user}
-              className="h-10 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+              className="h-9 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
             >
               <Plus className="mr-1.5 h-4 w-4" />
               Add to Collection
@@ -407,7 +407,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
               disabled={addingToWants || !user}
               variant="outline"
               className={
-                "h-10 border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700" +
+                "h-9 border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700" +
                 (addedToWants ? " border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300" : "")
               }
             >
@@ -422,7 +422,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 printingId={printing.printing_id}
                 cardName={printing.display_name || printing.name}
                 searchMode="printing"
-                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="inline-flex h-9 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 buttonText="Who Has This"
               />
             )}
@@ -431,7 +431,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 cardUniqueId={printing.card_unique_id}
                 cardName={printing.display_name || printing.name}
                 searchMode="unique"
-                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="inline-flex h-9 w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 buttonText="Who Has Any Version"
               />
             )}
@@ -444,13 +444,13 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-start">
           {/* All printings selector — pick a sibling to update the large preview */}
           <div className="border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden bg-white dark:bg-gray-900">
-            <div className="p-3 border-b border-gray-300 dark:border-gray-700 flex items-center justify-between">
+            <div className="px-3 py-2 border-b border-gray-300 dark:border-gray-700 flex items-center justify-between">
               <h2 className="font-semibold text-sm text-gray-900 dark:text-gray-100">All Printings</h2>
               {otherPrintings.length > 0 && (
                 <span className="text-xs text-gray-600 dark:text-gray-400">{otherPrintings.length} total</span>
               )}
             </div>
-            <div className="p-3 max-h-[640px] overflow-y-auto">
+            <div className="p-2.5 max-h-[640px] overflow-y-auto">
               {otherPrintingsLoading ? (
                 <div className="text-center py-4">
                   <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full mx-auto"></div>
@@ -467,10 +467,10 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                     groups.get(lang)!.push(p)
                   }
                   return (
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       {Array.from(groups.entries()).map(([lang, items]) => (
                         <div key={lang}>
-                          <div className="flex items-center gap-2 mb-2 pb-1 border-b border-gray-300 dark:border-gray-700">
+                          <div className="flex items-center gap-2 mb-1.5 pb-1 border-b border-gray-300 dark:border-gray-700">
                             <span className="text-base" aria-label={`Language: ${lang}`}>{languageFlag(lang)}</span>
                             <h3 className="font-semibold text-xs text-gray-900 dark:text-gray-100">{languageName(lang)}</h3>
                             <span className="text-xs text-gray-600 dark:text-gray-400">({items.length})</span>
@@ -500,27 +500,27 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                                   data-testid="printing-row"
                                   aria-pressed={isSelected}
                                   onClick={() => setSelectedSiblingId(pid)}
-                                  className={`w-full flex items-center gap-3 px-2 py-1.5 rounded border text-left text-sm text-gray-900 dark:text-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                                  className={`w-full flex items-center gap-2.5 px-2 py-1 rounded border text-left text-[13px] text-gray-900 dark:text-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                                     isSelected
                                       ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-900/30 dark:ring-blue-400'
                                       : 'border-gray-300 bg-gray-50 hover:border-blue-400 hover:bg-white dark:border-gray-700 dark:bg-gray-800 dark:hover:border-blue-500 dark:hover:bg-gray-700'
                                   }`}
                                 >
-                                  <div className="w-8 h-11 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-gray-800">
+                                  <div className="w-[26px] h-9 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-gray-800">
                                     <img src={p.image_url || '/placeholder.svg'} alt="" className="w-full h-full object-cover" loading="lazy" />
                                   </div>
-                                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <span className="font-medium truncate">{setName}</span>
-                                    {foilingName && <Badge variant="secondary" className="text-xs px-1.5 py-0">{foilingName}</Badge>}
-                                    {editionShort && <Badge variant="outline" className="text-xs px-1.5 py-0">{editionShort}</Badge>}
-                                    {isFullArt && <Badge variant="outline" className="text-xs px-1.5 py-0 border-amber-400 text-amber-700 dark:text-amber-300">Full Art</Badge>}
-                                    {isExtArt && <Badge variant="outline" className="text-xs px-1.5 py-0 border-sky-400 text-sky-700 dark:text-sky-300">Ext Art</Badge>}
-                                    {isCurrent && <Badge className="text-xs px-1.5 py-0">Current</Badge>}
+                                  <div className="min-w-0 flex-1 flex items-center gap-1.5 [&>.inline-flex]:flex-shrink-0 [&>.inline-flex]:whitespace-nowrap">
+                                    <span className="font-medium truncate" title={setName}>{setName}</span>
+                                    {foilingName && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{foilingName}</Badge>}
+                                    {editionShort && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{editionShort}</Badge>}
+                                    {isFullArt && <Badge variant="outline" className="text-[11px] px-1.5 py-0 border-amber-400 text-amber-700 dark:text-amber-300">Full Art</Badge>}
+                                    {isExtArt && <Badge variant="outline" className="text-[11px] px-1.5 py-0 border-sky-400 text-sky-700 dark:text-sky-300">Ext Art</Badge>}
+                                    {isCurrent && <Badge className="text-[11px] px-1.5 py-0">Current</Badge>}
                                   </div>
                                   {p.collector_number && (
                                     <span className="hidden sm:block flex-shrink-0 font-mono text-xs text-gray-600 dark:text-gray-400">{p.collector_number}</span>
                                   )}
-                                  <span className="w-16 flex-shrink-0 text-right tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                                  <span className="w-14 flex-shrink-0 text-right tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                                     {priceLabel ?? <span className="font-normal text-gray-600 dark:text-gray-400">—</span>}
                                   </span>
                                 </button>
@@ -545,10 +545,10 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
 
               <TabsContent value="details" className="mt-3">
                 <Card>
-                  <CardHeader>
-                    <CardTitle>Card Information</CardTitle>
+                  <CardHeader className="p-4 pb-2">
+                    <CardTitle className="text-base">Card Information</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
+                  <CardContent className="space-y-3 p-4 pt-2">
                     {/* Card Text — language selector built from sibling printings */}
                     {(() => {
                       // Map of lang → first non-empty text we find among siblings.
@@ -578,7 +578,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                       return (
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                            <h3 className="font-semibold">Card Text</h3>
+                            <h3 className="font-semibold text-sm">Card Text</h3>
                             {textByLang.size > 1 && (
                               <div className="flex items-center gap-1" role="tablist" aria-label="Card text language">
                                 {sortedLangs.map(lang => (
@@ -589,7 +589,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                                     aria-selected={lang === activeLang}
                                     onClick={() => setSelectedTextLang(lang)}
                                     title={`Show ${lang.toUpperCase()} text`}
-                                    className={`text-lg leading-none px-1.5 py-0.5 rounded transition-all ${
+                                    className={`text-base leading-none px-1.5 py-0.5 rounded transition-all ${
                                       lang === activeLang
                                         ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30'
                                         : 'opacity-50 hover:opacity-100 hover:bg-gray-100 dark:hover:bg-gray-800'
@@ -612,7 +612,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                     {/* Keywords - SAFE VERSION */}
                     {Array.isArray(printing.keywords) && printing.keywords.length > 0 && (
                       <div>
-                        <h3 className="font-semibold mb-2">Keywords</h3>
+                        <h3 className="font-semibold text-sm mb-1.5">Keywords</h3>
                         <div className="flex flex-wrap gap-2">
                           {printing.keywords.map((keyword: string, index: number) => (
                             <Badge key={`${keyword}-${index}`} variant="secondary">
@@ -626,7 +626,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                     {/* Types - SAFE VERSION */}
                     {Array.isArray(printing.types) && printing.types.length > 0 && (
                       <div>
-                        <h3 className="font-semibold mb-2">Types</h3>
+                        <h3 className="font-semibold text-sm mb-1.5">Types</h3>
                         <div className="flex flex-wrap gap-2">
                           {printing.types.map((type: string, index: number) => (
                             <Badge key={`${type}-${index}`} variant="outline">
@@ -640,7 +640,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                     {/* Classes - SAFE VERSION */}
                     {Array.isArray(printing.classes) && printing.classes.length > 0 && (
                       <div>
-                        <h3 className="font-semibold mb-2">Classes</h3>
+                        <h3 className="font-semibold text-sm mb-1.5">Classes</h3>
                         <div className="flex flex-wrap gap-2">
                           {printing.classes.map((cls: string, index: number) => (
                             <Badge key={`${cls}-${index}`} variant="default">
@@ -654,7 +654,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                     {/* Talents - SAFE VERSION */}
                     {Array.isArray(printing.talents) && printing.talents.length > 0 && (
                       <div>
-                        <h3 className="font-semibold mb-2">Talents</h3>
+                        <h3 className="font-semibold text-sm mb-1.5">Talents</h3>
                         <div className="flex flex-wrap gap-2">
                           {printing.talents.map((talent: string, index: number) => (
                             <Badge key={`${talent}-${index}`} variant="destructive">
@@ -670,10 +670,10 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
 
               <TabsContent value="technical" className="mt-3">
                 <Card>
-                  <CardHeader>
-                    <CardTitle>Technical Details</CardTitle>
+                  <CardHeader className="p-4 pb-2">
+                    <CardTitle className="text-base">Technical Details</CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="p-4 pt-2">
                     <div className="grid grid-cols-1 gap-2 text-sm break-words">
                       <div>
                         <strong>Printing ID:</strong> {printing.printing_id}
@@ -756,7 +756,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
             const showingOtherFace = flippedRailId === railId && !!otherFaceUrl
 
             return (
-              <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 space-y-3">
+              <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 space-y-2.5">
                 <div className="relative max-w-[300px] sm:max-w-[360px] mx-auto xl:max-w-none">
                   <FoilCardImage
                     foiling={rail.foiling}
@@ -793,7 +793,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                   <TcgAffiliateLink
                     tcgplayerUrl={rail.tcgplayer_url}
                     feature="PrintingRailBuy"
-                    className="flex h-11 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 text-base font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+                    className="flex h-10 items-center justify-center gap-2 rounded-md bg-blue-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
                     title={`Buy ${rail.display_name || rail.name} on TCGplayer`}
                   >
                     <span>Buy on</span>
@@ -815,7 +815,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                       src={setLogo}
                       alt={rail.set?.toUpperCase() || ''}
                       title={rail.set?.toUpperCase() || ''}
-                      className="h-10 w-auto object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]"
+                      className="h-8 w-auto object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]"
                     />
                   </div>
                 )}
