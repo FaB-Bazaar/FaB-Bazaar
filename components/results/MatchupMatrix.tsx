@@ -9,7 +9,9 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import {
   FORMAT_GROUP_LABELS,
   buildMatchupMatrix,
+  filterTalliesByOpponent,
   heatColor,
+  opponentTraitOptions,
   sortMatrixRows,
   winRatePct,
   type FormatGroup,
@@ -21,6 +23,8 @@ export interface MatrixHero {
   name: string;
   portraitUrl: string | null;
   isCardArt: boolean;
+  classes?: string[];
+  talents?: string[];
 }
 
 interface Props {
@@ -82,6 +86,32 @@ export function Segment({
   );
 }
 
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function TraitSelect({ label, allLabel, value, options, onChange }: {
+  label: string; allLabel: string; value: string | null; options: string[]; onChange: (value: string | null) => void;
+}) {
+  if (options.length === 0) return null;
+  return (
+    <label className="inline-flex items-center gap-2 text-base font-medium text-gray-700 dark:text-gray-300">
+      {label}
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        className={
+          `rounded-md border py-2 pl-3 pr-8 text-base ${FOCUS} ` +
+          (value
+            ? "border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-200"
+            : "border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100")
+        }
+      >
+        <option value="">{allLabel}</option>
+        {options.map((o) => <option key={o} value={o}>{capitalize(o)}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function ResultCell({ record, opponent, label, strong }: {
   record: WinLoss | undefined; opponent: string; label: string; strong?: boolean;
 }) {
@@ -116,6 +146,8 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
   const [groupBy, setGroupBy] = useState<"hero" | "deck">("hero");
   const [chosenFormat, setChosenFormat] = useState<FormatGroup | "all" | null>(null);
   const [sort, setSort] = useState<{ column: string; direction: "asc" | "desc" } | null>(null);
+  const [chosenClass, setChosenClass] = useState<string | null>(null);
+  const [chosenTalent, setChosenTalent] = useState<string | null>(null);
 
   // Formats this player has games in, most played first; open on the biggest.
   const formats = useMemo(
@@ -126,7 +158,20 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
   const chosenStillThere = chosenFormat === "all" || formats.some((f) => f.format === chosenFormat);
   const format = (chosenStillThere ? chosenFormat : null) ?? formats[0]?.format ?? "all";
 
-  const matrix = useMemo(() => buildMatchupMatrix(tallies, { groupBy, format }), [tallies, groupBy, format]);
+  // Classes and talents among the opposing heroes of this format. A pick that
+  // a new format or time range no longer has falls back to "all".
+  const traitOptions = useMemo(
+    () => opponentTraitOptions(format === "all" ? tallies : tallies.filter((t) => t.format === format), heroes),
+    [tallies, format, heroes],
+  );
+  const heroClass = chosenClass && traitOptions.classes.includes(chosenClass) ? chosenClass : null;
+  const talent = chosenTalent && traitOptions.talents.includes(chosenTalent) ? chosenTalent : null;
+  const filtered = heroClass !== null || talent !== null;
+
+  const matrix = useMemo(
+    () => buildMatchupMatrix(filterTalliesByOpponent(tallies, heroes, { heroClass, talent }), { groupBy, format }),
+    [tallies, heroes, heroClass, talent, groupBy, format],
+  );
   const rows = useMemo(
     () => sortMatrixRows(matrix.rows, sort?.column ?? null, sort?.direction ?? "desc"),
     [matrix.rows, sort],
@@ -183,8 +228,26 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
             </Segment>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label="Opposing heroes">
+          <TraitSelect label="Opposing class" allLabel="All classes" value={heroClass} options={traitOptions.classes} onChange={setChosenClass} />
+          <TraitSelect label="Talent" allLabel="All talents" value={talent} options={traitOptions.talents} onChange={setChosenTalent} />
+          {filtered && (
+            <button
+              type="button"
+              onClick={() => { setChosenClass(null); setChosenTalent(null); }}
+              className={`rounded-sm text-base font-medium text-blue-700 underline dark:text-blue-300 ${FOCUS}`}
+            >
+              Show all heroes
+            </button>
+          )}
+        </div>
       </div>
 
+      {matrix.columns.length === 0 ? (
+        <p className="rounded-lg border border-gray-300 px-4 py-6 text-base text-gray-700 dark:border-gray-700 dark:text-gray-300">
+          No games against {[talent, heroClass].filter(Boolean).map((s) => capitalize(s!)).join(" ")} heroes here.
+        </p>
+      ) : (
       <div className="overflow-x-auto rounded-lg border border-gray-300 dark:border-gray-700">
         <table className="border-collapse text-left">
           <caption className="sr-only">
@@ -256,9 +319,11 @@ export default function MatchupMatrix({ tallies, heroes }: Props) {
           </tbody>
         </table>
       </div>
+      )}
       <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
         Each cell is your win rate with the number of games under it. Red is below 50%, green is above.
         Opposing heroes are ordered by how often you played them.
+        {filtered ? " Totals count only the heroes shown." : ""}
       </p>
     </div>
   );

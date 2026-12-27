@@ -55,6 +55,14 @@ describe('GET /api/results/matrix', () => {
     expect(body.data.tallies).toEqual([tally]);
   });
 
+  it("sends each hero's class and talent, for the opposing-hero filter", async () => {
+    mockAuth.mockResolvedValue({ success: true, userId: 'u1' } as any);
+    mockTallies.mockResolvedValue({ success: true, data: [{ ...tally, opponentHero: 'nuu_alluring_desire' }] } as any);
+    const body = await (await GET(makeReq())).json();
+    expect(body.data.heroes.nuu_alluring_desire).toMatchObject({ classes: ['assassin'], talents: ['mystic'] });
+    expect(body.data.heroes.viserai).toMatchObject({ classes: ['runeblade'] });
+  });
+
   it('describes every hero in the tallies, on either side', async () => {
     mockAuth.mockResolvedValue({ success: true, userId: 'u1' } as any);
     mockTallies.mockResolvedValue({ success: true, data: [tally] } as any);
@@ -83,7 +91,9 @@ describe('GET /api/results/matrix', () => {
     const body = await (await GET(makeReq())).json();
     expect(mockSummaries).toHaveBeenCalledWith([plain!.cardUniqueId]);
     expect(body.data.heroes[plain!.id]).toMatchObject({ portraitUrl: 'https://img/card', isCardArt: true });
-    expect(body.data.heroes.some_new_hero).toEqual({ name: 'Some New Hero', portraitUrl: null, isCardArt: false });
+    expect(body.data.heroes.some_new_hero).toEqual({
+      name: 'Some New Hero', portraitUrl: null, isCardArt: false, classes: [], talents: [],
+    });
   });
 
   it('days=N asks for games from the last N days only', async () => {

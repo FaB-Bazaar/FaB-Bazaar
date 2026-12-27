@@ -9,15 +9,21 @@ export interface HeroDisplay {
   name: string;
   portraitUrl: string | null;
   cardUniqueId: string | null;
+  /** Lowercase class / talent names from the hero roster; empty when unknown. */
+  classes: string[];
+  talents: string[];
 }
 
-let rosterById: Map<string, { key: string; shortName: string; cardUniqueId: string | null }> | null = null;
+let rosterById: Map<string, { key: string; shortName: string; cardUniqueId: string | null; classes: string[]; talents: string[] }> | null = null;
 
 function roster() {
   if (!rosterById) {
     rosterById = new Map();
     for (const [key, info] of [...Object.entries(HERO_INFO), ...Object.entries(YOUNG_HERO_INFO)]) {
-      const entry = { key, shortName: info.shortName, cardUniqueId: info.cardUniqueId ?? null };
+      const entry = {
+        key, shortName: info.shortName, cardUniqueId: info.cardUniqueId ?? null,
+        classes: info.classes, talents: info.talents,
+      };
       rosterById.set(toTalisharIdentifier(key), entry);
       // Talishar's own spelling where it differs (Vetreiði → vetreidi).
       const slug = TALISHAR_HERO_SLUGS[key];
@@ -41,5 +47,7 @@ export function describeHero(talisharId: string): HeroDisplay {
     name,
     portraitUrl: getHeroPortraitUrl(talisharId),
     cardUniqueId: known?.cardUniqueId ?? null,
+    classes: known?.classes ?? [],
+    talents: known?.talents ?? [],
   };
 }

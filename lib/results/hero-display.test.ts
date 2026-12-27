@@ -30,6 +30,15 @@ describe('describeHero', () => {
   it('still gives a readable name for a hero it does not know', () => {
     expect(describeHero('some_new_hero')).toEqual({
       id: 'some_new_hero', name: 'Some New Hero', portraitUrl: null, cardUniqueId: null,
+      classes: [], talents: [],
     });
+  });
+
+  it("knows a hero's class and talent", () => {
+    const nuu = describeHero('nuu_alluring_desire');
+    expect(nuu.classes).toEqual(['assassin']);
+    expect(nuu.talents).toEqual(['mystic']);
+    expect(describeHero('kano').classes).toEqual(['wizard']);
+    expect(describeHero('kano').talents).toEqual([]);
   });
 });

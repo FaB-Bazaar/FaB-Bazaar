@@ -12,6 +12,9 @@ export interface MatrixHero {
   portraitUrl: string | null;
   /** The portrait is a whole card image (no stylized portrait) and needs cropping. */
   isCardArt: boolean;
+  /** Lowercase class / talent names — the page filters opposing heroes by them. */
+  classes: string[];
+  talents: string[];
 }
 
 export async function GET(request: NextRequest) {
@@ -63,6 +66,8 @@ export async function GET(request: NextRequest) {
         name: h.name,
         portraitUrl: h.portraitUrl ?? art ?? null,
         isCardArt: !h.portraitUrl && !!art,
+        classes: h.classes,
+        talents: h.talents,
       };
     }
 

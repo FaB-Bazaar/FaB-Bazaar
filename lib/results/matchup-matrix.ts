@@ -116,6 +116,44 @@ export function buildMatchupMatrix(
   };
 }
 
+/** A hero's class(es) and talent(s), lowercase, as the hero roster has them. */
+export interface HeroTraits { classes?: string[]; talents?: string[] }
+
+export interface OpponentFilter { heroClass: string | null; talent: string | null }
+
+/** The classes and talents found among the opposing heroes, A to Z. */
+export function opponentTraitOptions(
+  tallies: MatchupTally[],
+  traits: Record<string, HeroTraits | undefined>,
+): { classes: string[]; talents: string[] } {
+  const classes = new Set<string>();
+  const talents = new Set<string>();
+  for (const t of tallies) {
+    for (const c of traits[t.opponentHero]?.classes ?? []) classes.add(c);
+    for (const c of traits[t.opponentHero]?.talents ?? []) talents.add(c);
+  }
+  return { classes: [...classes].sort(), talents: [...talents].sort() };
+}
+
+/**
+ * Only the games against opposing heroes of the picked class and talent (both,
+ * when both are picked). Filtering the tallies — not the finished matrix —
+ * means the totals and the sort follow the heroes left on screen.
+ */
+export function filterTalliesByOpponent(
+  tallies: MatchupTally[],
+  traits: Record<string, HeroTraits | undefined>,
+  filter: OpponentFilter,
+): MatchupTally[] {
+  if (!filter.heroClass && !filter.talent) return tallies;
+  return tallies.filter((t) => {
+    const hero = traits[t.opponentHero];
+    if (filter.heroClass && !hero?.classes?.includes(filter.heroClass)) return false;
+    if (filter.talent && !hero?.talents?.includes(filter.talent)) return false;
+    return true;
+  });
+}
+
 /**
  * Rows ordered by win rate in one column ('total' or an opposing hero id).
  * Rows with no games there stay last whichever way the sort runs.

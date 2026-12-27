@@ -5,6 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildMatchupMatrix,
+  filterTalliesByOpponent,
+  opponentTraitOptions,
   formatGroupOf,
   heatColor,
   sortMatrixRows,
@@ -153,5 +155,54 @@ describe('heatColor', () => {
     expect(alpha(heatColor(100))).toBeCloseTo(0.42);
     expect(alpha(heatColor(40))).toBeGreaterThan(alpha(heatColor(48)));
     expect(alpha(heatColor(48))).toBeGreaterThanOrEqual(0.1);
+  });
+});
+
+describe('filtering opposing heroes by class and talent', () => {
+  const traits = {
+    kano: { classes: ['wizard'], talents: [] },
+    nuu: { classes: ['assassin'], talents: ['mystic'] },
+    zen: { classes: ['ninja'], talents: ['mystic'] },
+    katsu: { classes: ['ninja'], talents: [] },
+  };
+  const tallies: MatchupTally[] = [
+    tally({ opponentHero: 'kano', games: 4, wins: 3 }),
+    tally({ opponentHero: 'nuu', games: 2, wins: 1 }),
+    tally({ opponentHero: 'zen', games: 3, wins: 0 }),
+    tally({ opponentHero: 'katsu', games: 1, wins: 1 }),
+    tally({ opponentHero: 'mystery_hero', games: 1, wins: 0 }),
+  ];
+  const opponents = (list: MatchupTally[]) => list.map((t) => t.opponentHero);
+
+  it('lists the classes and talents of the heroes you faced, A to Z', () => {
+    expect(opponentTraitOptions(tallies, traits)).toEqual({
+      classes: ['assassin', 'ninja', 'wizard'],
+      talents: ['mystic'],
+    });
+  });
+
+  it('keeps everything when no class or talent is picked', () => {
+    expect(filterTalliesByOpponent(tallies, traits, { heroClass: null, talent: null })).toEqual(tallies);
+  });
+
+  it('keeps only opposing heroes of the picked class', () => {
+    expect(opponents(filterTalliesByOpponent(tallies, traits, { heroClass: 'ninja', talent: null }))).toEqual(['zen', 'katsu']);
+  });
+
+  it('keeps only opposing heroes with the picked talent', () => {
+    expect(opponents(filterTalliesByOpponent(tallies, traits, { heroClass: null, talent: 'mystic' }))).toEqual(['nuu', 'zen']);
+  });
+
+  it('needs both when a class and a talent are picked', () => {
+    expect(opponents(filterTalliesByOpponent(tallies, traits, { heroClass: 'ninja', talent: 'mystic' }))).toEqual(['zen']);
+  });
+
+  it('totals then count only the heroes left', () => {
+    const matrix = buildMatchupMatrix(
+      filterTalliesByOpponent(tallies, traits, { heroClass: 'ninja', talent: null }),
+      { groupBy: 'hero', format: 'all' },
+    );
+    expect(matrix.columns.map((c) => c.opponentHero)).toEqual(['zen', 'katsu']);
+    expect(matrix.total).toEqual({ games: 4, wins: 1 });
   });
 });
