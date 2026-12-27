@@ -371,12 +371,12 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
     <>
       <AffiliateDisclosure />
       <div className="container mx-auto py-6 px-4 max-w-7xl 2xl:max-w-[1500px]">
-      {/* Main Content: left = actions + selector + tabs, right = rail-style card preview */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-6 mb-6">
+      {/* Main content: a large card on the left, actions + the list of printings to its right */}
+      <div className="grid grid-cols-1 xl:grid-cols-[440px_minmax(0,1fr)] 2xl:grid-cols-[480px_minmax(0,1fr)] gap-6 mb-6">
 
 
-        {/* LEFT: actions, printings selector, tabs */}
-        <div className="order-2 xl:order-1 space-y-4 min-w-0">
+        {/* RIGHT: actions, list of printings */}
+        <div className="order-2 space-y-4 min-w-0">
           {/* All 4 actions in one row on lg+, 2×2 on mobile */}
           {/* Signed out: one clear way forward instead of four dead buttons */}
           {!user && (
@@ -447,7 +447,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                 <span className="text-xs text-gray-600 dark:text-gray-400">{otherPrintings.length} total</span>
               )}
             </div>
-            <div className="p-3 max-h-[420px] overflow-y-auto">
+            <div className="p-3 max-h-[640px] overflow-y-auto">
               {otherPrintingsLoading ? (
                 <div className="text-center py-4">
                   <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full mx-auto"></div>
@@ -472,7 +472,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                             <h3 className="font-semibold text-xs text-gray-900 dark:text-gray-100">{languageName(lang)}</h3>
                             <span className="text-xs text-gray-600 dark:text-gray-400">({items.length})</span>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-1.5">
+                          <div className="flex flex-col gap-1">
                             {items.map((p: any) => {
                               const pid = p.printing_id || p.unique_id
                               const isSelected = pid === (selectedSiblingId || resolvedParams.printing_id)
@@ -494,36 +494,32 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                                 <button
                                   key={pid}
                                   type="button"
+                                  data-testid="printing-row"
+                                  aria-pressed={isSelected}
                                   onClick={() => setSelectedSiblingId(pid)}
-                                  className={`w-full flex items-center gap-2 p-2 rounded border text-left transition-colors ${
+                                  className={`w-full flex items-center gap-3 px-2 py-1.5 rounded border text-left text-sm text-gray-900 dark:text-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                                     isSelected
                                       ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 dark:border-blue-400 dark:bg-blue-900/30 dark:ring-blue-400'
                                       : 'border-gray-300 bg-gray-50 hover:border-blue-400 hover:bg-white dark:border-gray-700 dark:bg-gray-800 dark:hover:border-blue-500 dark:hover:bg-gray-700'
                                   }`}
                                 >
-                                  <div className="w-9 h-12 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-gray-800">
+                                  <div className="w-8 h-11 flex-shrink-0 overflow-hidden rounded bg-gray-100 dark:bg-gray-800">
                                     <img src={p.image_url || '/placeholder.svg'} alt="" className="w-full h-full object-cover" loading="lazy" />
                                   </div>
-                                  <div className="flex-1 min-w-0 text-xs space-y-0.5 text-gray-900 dark:text-gray-100">
-                                    <div className="flex items-center gap-1 font-medium">
-                                      <span className="truncate">{setName}</span>
-                                      {isCurrent && <Badge className="text-[9px] px-1 py-0 ml-auto flex-shrink-0">Current</Badge>}
-                                    </div>
-                                    <div className="flex flex-wrap gap-1">
-                                      {foilingName && <Badge variant="secondary" className="text-[10px] px-1 py-0">{foilingName}</Badge>}
-                                      {editionShort && <Badge variant="outline" className="text-[10px] px-1 py-0">{editionShort}</Badge>}
-                                      {isFullArt && <Badge variant="outline" className="text-[10px] px-1 py-0 border-amber-400 text-amber-700 dark:text-amber-300">Full Art</Badge>}
-                                      {isExtArt && <Badge variant="outline" className="text-[10px] px-1 py-0 border-sky-400 text-sky-700 dark:text-sky-300">Ext Art</Badge>}
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                                      {p.collector_number && (
-                                        <span className="font-mono text-gray-600 dark:text-gray-400">{p.collector_number}</span>
-                                      )}
-                                      {priceLabel && (
-                                        <span className="tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">{priceLabel}</span>
-                                      )}
-                                    </div>
+                                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className="font-medium truncate">{setName}</span>
+                                    {foilingName && <Badge variant="secondary" className="text-xs px-1.5 py-0">{foilingName}</Badge>}
+                                    {editionShort && <Badge variant="outline" className="text-xs px-1.5 py-0">{editionShort}</Badge>}
+                                    {isFullArt && <Badge variant="outline" className="text-xs px-1.5 py-0 border-amber-400 text-amber-700 dark:text-amber-300">Full Art</Badge>}
+                                    {isExtArt && <Badge variant="outline" className="text-xs px-1.5 py-0 border-sky-400 text-sky-700 dark:text-sky-300">Ext Art</Badge>}
+                                    {isCurrent && <Badge className="text-xs px-1.5 py-0">Current</Badge>}
                                   </div>
+                                  {p.collector_number && (
+                                    <span className="hidden sm:block flex-shrink-0 font-mono text-xs text-gray-600 dark:text-gray-400">{p.collector_number}</span>
+                                  )}
+                                  <span className="w-16 flex-shrink-0 text-right tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                                    {priceLabel ?? <span className="font-normal text-gray-600 dark:text-gray-400">—</span>}
+                                  </span>
                                 </button>
                               )
                             })}
@@ -548,8 +544,8 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
           )}
         </div>
 
-        {/* RIGHT: rail-style preview of the selected printing */}
-        <aside className="order-1 xl:order-2 xl:sticky xl:top-20 xl:self-start">
+        {/* LEFT: large preview of the selected printing */}
+        <aside className="order-1 xl:sticky xl:top-20 xl:self-start">
           {(() => {
             const rail = (otherPrintings.length > 0
               ? otherPrintings.find((p: any) => (p.printing_id || p.unique_id) === selectedSiblingId)
@@ -574,7 +570,7 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
 
             return (
               <div className="rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 space-y-3">
-                <div className="relative max-w-[260px] sm:max-w-[300px] mx-auto xl:max-w-none">
+                <div className="relative max-w-[300px] sm:max-w-[360px] mx-auto xl:max-w-none">
                   <FoilCardImage
                     foiling={rail.foiling}
                     artStyle={artStylesFromPrinting(rail.art_variations, rail.is_extended_art)}
