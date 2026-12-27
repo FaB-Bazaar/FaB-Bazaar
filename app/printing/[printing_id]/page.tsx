@@ -23,6 +23,7 @@ import FoilCardImage from '@/components/shared/FoilCardImage'
 import { artStylesFromPrinting, foilInsetFromValues } from '@/lib/foil'
 import { sortPrintingsByLanguage, languageFlag, languageName } from '@/lib/utils/printing-language'
 import { RarityIcon } from '@/components/shared/RarityIcon'
+import { RulesText } from '@/components/cards/CardDetailsLightbox'
 import { getSetImageOrFallback } from '@/lib/set-images'
 
 interface PrintingDetailPageProps {
@@ -600,10 +601,9 @@ export default function PrintingDetailPage({ params }: PrintingDetailPageProps) 
                               </div>
                             )}
                           </div>
-                          <div className="text-sm whitespace-pre-wrap p-3 rounded
-                            bg-gray-50 dark:bg-gray-800
-                            text-gray-800 dark:text-gray-200">
-                            {activeText}
+                          {/* Stored text is markup (**bold**, _italic_, {br}, {p}…): render it, don't print it. */}
+                          <div data-testid="card-text" className="p-3 rounded bg-gray-50 dark:bg-gray-800">
+                            <RulesText text={activeText} className="text-gray-800 dark:text-gray-200" />
                           </div>
                         </div>
                       )

@@ -57,9 +57,10 @@ function renderRulesSegment(seg: RulesSegment, i: number): React.ReactNode {
         : <span key={i}>{`{${seg.token}}`}</span>;
     }
     case 'bold':
-      return <strong key={i} className="font-semibold text-gray-100">{seg.children.map(renderRulesSegment)}</strong>;
+      // Colours follow the surrounding text: RulesText is also used on light surfaces.
+      return <strong key={i} className="font-semibold">{seg.children.map(renderRulesSegment)}</strong>;
     case 'italic':
-      return <em key={i} className="text-gray-300">{seg.children.map(renderRulesSegment)}</em>;
+      return <em key={i} className="opacity-90">{seg.children.map(renderRulesSegment)}</em>;
   }
 }
 
