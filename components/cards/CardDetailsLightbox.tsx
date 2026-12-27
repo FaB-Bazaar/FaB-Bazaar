@@ -21,8 +21,7 @@ import WhoHasDropdown from "@/components/shared/WhoHasDropdown";
 import { DecksToBeatButton, DecksToBeatPanel } from "@/components/cards/DecksToBeatPanel";
 import { getBindersByCard, type BinderCardHit } from "@/lib/client/binders-client";
 import { cn } from "@/lib/utils";
-import { parseRulesText, type RulesSegment } from "@/lib/cards/rules-text";
-import { RULE_TOKEN_ICON } from "@/app/volzar/rule-glyphs";
+import { RulesInline, RulesText } from "@/components/cards/RulesText";
 import { fetchPrintingsForCard, type PrintingResult } from "@/lib/client/hero-pool-cache";
 
 export const PITCH_STYLE: Record<number, { border: string; badge: string; label: string }> = {
@@ -37,52 +36,8 @@ function collectorLabel(p: PrintingResult): string {
 
 // ─── Rules text (details lightbox) ───────────────────────────────────────────
 
-// {g} is CardVault's life token in rendered text ({h} appears too); both map
-// to the health glyph. Unrepresented tokens ({t} tap, {c} chi, …) fall through
-// as literal text.
-const LIGHTBOX_TOKEN_ICON: Record<string, { src: string; alt: string }> = {
-  ...RULE_TOKEN_ICON,
-  g: RULE_TOKEN_ICON.h,
-};
-
-function renderRulesSegment(seg: RulesSegment, i: number): React.ReactNode {
-  switch (seg.type) {
-    case 'text':
-      return <span key={i}>{seg.value}</span>;
-    case 'icon': {
-      const icon = LIGHTBOX_TOKEN_ICON[seg.token];
-      return icon
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img key={i} src={icon.src} alt={icon.alt} title={icon.alt} className="inline-block h-3.5 w-3.5 mx-px align-[-0.125em]" />
-        : <span key={i}>{`{${seg.token}}`}</span>;
-    }
-    case 'bold':
-      // Colours follow the surrounding text: RulesText is also used on light surfaces.
-      return <strong key={i} className="font-semibold">{seg.children.map(renderRulesSegment)}</strong>;
-    case 'italic':
-      return <em key={i} className="opacity-90">{seg.children.map(renderRulesSegment)}</em>;
-  }
-}
-
-/** Single-paragraph rules markup (glyph tokens + emphasis) rendered inline. */
-function RulesInline({ text }: { text: string }) {
-  const paras = parseRulesText(text);
-  return <>{paras.flat().map(renderRulesSegment)}</>;
-}
-
-/** Exported for deck v2's Brew details panel; `className` sets the text colour
- *  (default: the lightbox's light-on-dark). */
-export function RulesText({ text, className = "text-gray-200" }: { text: string; className?: string }) {
-  const paras = parseRulesText(text);
-  if (paras.length === 0) return null;
-  return (
-    <div className={`space-y-1.5 text-sm leading-snug ${className}`}>
-      {paras.map((segs, i) => (
-        <p key={i}>{segs.map(renderRulesSegment)}</p>
-      ))}
-    </div>
-  );
-}
+// Rules text rendering lives in ./RulesText; re-exported for existing importers.
+export { RulesText };
 
 // ─── Card details lightbox ───────────────────────────────────────────────────
 

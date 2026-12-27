@@ -23,7 +23,7 @@ import FoilCardImage from '@/components/shared/FoilCardImage'
 import { artStylesFromPrinting, foilInsetFromValues } from '@/lib/foil'
 import { sortPrintingsByLanguage, languageFlag, languageName } from '@/lib/utils/printing-language'
 import { RarityIcon } from '@/components/shared/RarityIcon'
-import { RulesText } from '@/components/cards/CardDetailsLightbox'
+import { RulesText } from '@/components/cards/RulesText'
 import { getSetImageOrFallback } from '@/lib/set-images'
 
 interface PrintingDetailPageProps {

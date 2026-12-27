@@ -66,6 +66,7 @@ import { parseInstantActionParam } from './instant-link';
 import { buildCardNameIndex } from './card-linkify';
 import { DeckCardsOverlay } from './DeckCardsOverlay';
 import { RULE_TOKEN_ICON } from './rule-glyphs';
+import { RulesInline } from '@/components/cards/RulesText';
 import { matchupDisplayName, turnOrderLabel, matchupsToContext, buildSwapLookup, inventoryAfterSiding, type SwapEntry, type SwapCardInfo } from './deck-matchups';
 import type { DeckMatchup } from '@/types/deck';
 import type { DeckViewCard } from '@/lib/deck/analytics';
@@ -356,7 +357,7 @@ function CardTable({ rows, sections, onPreview, noteHeader, maxHeightClass = 'ma
       {has.type && (
         <td className="hidden md:table-cell md:w-full align-middle py-1 [overflow-wrap:anywhere]">
           {r.type ? <div className="text-xs text-gray-500 dark:text-gray-400">{compact ? r.type.split(' - ')[0] : r.type}</div> : null}
-          {!compact && r.text ? <div className="text-xs leading-snug text-gray-400 dark:text-gray-500 line-clamp-2">{renderRulesText(r.text.length > 180 ? `${r.text.slice(0, 180).trimEnd()}…` : r.text)}</div> : null}
+          {!compact && r.text ? <div className="text-xs leading-snug text-gray-400 dark:text-gray-500 line-clamp-2"><RulesInline text={r.text} /></div> : null}
         </td>
       )}
       {has.collector && <td className="hidden sm:table-cell align-middle text-xs tabular-nums text-gray-500 dark:text-gray-400 whitespace-nowrap">{r.collector ?? ''}</td>}
@@ -608,22 +609,6 @@ function WorkspaceStrips({ sections, onPreview, ownership, onTileClick }: {
       ))}
     </div>
   );
-}
-
-// FaB rules-text tokens ({p} power, {h} life, {r} resource, {d} defense,
-// {i} intellect) → inline glyphs (RULE_TOKEN_ICON shared with the markdown
-// renderer). Unknown tokens fall through as plain text.
-
-/** Render rules text, swapping {x} token markup for its FaB glyph. */
-function renderRulesText(text: string) {
-  return text.split(/(\{[a-z]\})/gi).map((part, i) => {
-    const m = /^\{([a-z])\}$/i.exec(part);
-    const icon = m && RULE_TOKEN_ICON[m[1].toLowerCase()];
-    return icon
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img key={i} src={icon.src} alt={icon.alt} title={icon.alt} className="inline-block h-3 w-3 mx-px align-[-0.125em]" />
-      : <span key={i}>{part}</span>;
-  });
 }
 
 /** Deck dashboard section divider — "Snapshot" / "Actions" / "Insights". */

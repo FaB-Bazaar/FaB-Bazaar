@@ -10,6 +10,7 @@ import { useOptSearchState } from '@/hooks/search/useOptSearchState'
 import { useToast } from '@/hooks/use-toast'
 import { buildFilterFacets, Popover, ActiveChip, MatchModeToggle, type FacetDef } from '@/components/search/card-filter-facets'
 import { optStateToChips } from '@/lib/search/opt-state-describe'
+import { RulesText } from '@/components/cards/RulesText'
 
 type Dim = 'mechanical' | 'strategic' | 'synergy'
 interface TagDef extends FacetDef { dim: Dim; draft: boolean; cardCount: number }
@@ -497,10 +498,6 @@ function CardVoteEditor({ card, defs, isSignedIn, summary, onClose, onChanged, t
     }
   }
 
-  // Card text is stored with markdown markers (**bold**, _italic_) — strip them
-  // for the plain-text modal rather than pulling in a renderer.
-  const cleanText = (card.text as string | undefined)?.replace(/\*\*/g, '').replace(/_\(/g, '(').replace(/\)_/g, ')').replace(/(^|\s)_|_(\s|$)/g, '$1$2')
-
   // Stat line pieces present on grouped search rows (nulls skipped).
   const stats = [
     card.pitch != null && `Pitch ${card.pitch}`,
@@ -527,8 +524,10 @@ function CardVoteEditor({ card, defs, isSignedIn, summary, onClose, onChanged, t
               <p className="font-semibold text-gray-700 dark:text-gray-200">{card.type_text_display}</p>
             )}
             {stats && <p className="text-xs text-gray-600 dark:text-gray-400">{stats}</p>}
-            {cleanText && (
-              <p className="whitespace-pre-line text-gray-800 dark:text-gray-200">{cleanText}</p>
+            {card.text && (
+              <div data-testid="card-text">
+                <RulesText text={card.text as string} className="text-gray-800 dark:text-gray-200" />
+              </div>
             )}
             {card.flavor_text && (
               <p className="italic text-gray-500 dark:text-gray-400">{card.flavor_text}</p>

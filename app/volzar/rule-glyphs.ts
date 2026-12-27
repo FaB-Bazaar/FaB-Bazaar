@@ -19,7 +19,8 @@ export const RULE_TOKEN_ICON: Record<string, { src: string; alt: string }> = {
 
 // {p}-style rules tokens, literal <br>, and pitch notation "(p1)"/"(p2)"/"(p3)"
 // (the model's natural way of writing pitch — rendered as the pip icons).
-const TOKEN_OR_BR = /(\{[pdrhi]\})|(<br\s*\/?>)|\(p([123])\)/gi;
+// {br} is the stored card text's own line break — the model sometimes quotes it as-is.
+const TOKEN_OR_BR = /(\{[pdrhi]\})|(<br\s*\/?>|\{br\})|\(p([123])\)/gi;
 
 // Elements whose text must stay verbatim (mirrors card-linkify's SKIP_TAGS).
 const SKIP_TAGS = new Set(['code', 'pre', 'a']);

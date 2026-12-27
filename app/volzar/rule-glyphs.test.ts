@@ -98,3 +98,12 @@ describe('pitch notation (pN) → pitch pip icons', () => {
     expect(textOf(tree)).toContain('p1 alone');
   });
 });
+
+describe('rehypeRuleGlyphs — {br} from quoted card text', () => {
+  it('turns a literal {br} into a line break instead of showing it', async () => {
+    const tree = await toGlyphTree('Take Aim: gains +3{p}.{br}**Reload**{br}**Go again**');
+    expect(collect(tree, 'br')).toHaveLength(2);
+    expect(textOf(tree)).not.toContain('{br}');
+    expect(collect(tree, 'ruleicon')).toHaveLength(1);
+  });
+});
