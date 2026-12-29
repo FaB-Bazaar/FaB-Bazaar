@@ -1,4 +1,5 @@
-// app/api/decks/events/route.ts - Get distinct events for featured decks in a month
+// app/api/decks/events/route.ts - Get distinct events for featured decks in a month,
+// or in the ?months= months ending with it (1–12, default 1)
 import { NextRequest, NextResponse } from 'next/server';
 import { deckService } from '@/lib/services';
 
@@ -15,7 +16,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const result = await deckService.getEventSummaries(year, month);
+    const requestedMonths = parseInt(url.searchParams.get('months') || '', 10);
+    const months = Math.min(12, Math.max(1, Number.isFinite(requestedMonths) ? requestedMonths : 1));
+
+    const result = await deckService.getEventSummaries(year, month, months);
 
     if (!result.success) {
       return NextResponse.json(

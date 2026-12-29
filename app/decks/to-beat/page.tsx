@@ -13,7 +13,7 @@ import CommunityDeckCard from "@/components/deck/CommunityDeckCard";
 import type { PublicDeckSummaryDTO, DeckFormat } from "@/lib/services/contracts/IDeckService";
 import { HERO_INFO, YOUNG_HERO_INFO } from "@/lib/fab-constants";
 import { useExcludedHeroIds } from "@/hooks/banned-cards/useExcludedHeroIds";
-import { resolveDecksToBeatDefaultMonth } from "@/lib/deck/decks-to-beat-default-month";
+import { DECKS_TO_BEAT_RECENT_MONTHS, monthWindow, resolveDecksToBeatDefault } from "@/lib/deck/decks-to-beat-default-month";
 
 // ── Format helpers ────────────────────────────────────────────────────────────
 
@@ -136,7 +136,11 @@ export default function DecksToBeatPage() {
   const initDate = parseDateParam(searchParams.get("date") ?? "");
   const [year, setYear] = useState(initDate?.year ?? currentYear);
   const [month, setMonth] = useState(initDate?.month ?? currentMonth);
-  // With no explicit ?date=, default to the current month — or, only when it
+  // "Recent" = the current month and the two before it, the view with no
+  // ?date= in the URL. Picking a month (or opening a ?date= link) shows that
+  // one month instead.
+  const [recent, setRecent] = useState(() => initDate === null);
+  // With no explicit ?date=, default to the recent window — or, only when it
   // has no featured decks in any format, the latest month that does (resolved
   // async on mount). Holds off the data/URL effects until resolved. Captured once.
   const [resolvingDefault, setResolvingDefault] = useState(() => initDate === null);
@@ -163,11 +167,11 @@ export default function DecksToBeatPage() {
   const [expandedFormats, setExpandedFormats] = useState<Set<string>>(new Set());
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Resolve the default month once, when the URL had no ?date=: stay on the
-  // current month whenever ANY format has a featured deck in it; only revert
-  // to the latest featured month when the current month is empty across all
+  // Resolve the default view once, when the URL had no ?date=: stay on the
+  // recent window whenever ANY format has a featured deck in it; only revert
+  // to the latest featured month when the whole window is empty across all
   // formats. Deliberately NOT scoped to the active format tab — an
-  // unpopulated tab must not pull the page back a month.
+  // unpopulated tab must not pull the page back to an old month.
   useEffect(() => {
     if (!resolvingDefault) return;
     let cancelled = false;
@@ -176,9 +180,12 @@ export default function DecksToBeatPage() {
       .then((res) => {
         if (cancelled) return;
         if (res.success) {
-          const target = resolveDecksToBeatDefaultMonth(res.data, { year: currentYear, month: currentMonth });
-          setYear(target.year);
-          setMonth(target.month);
+          const target = resolveDecksToBeatDefault(res.data, { year: currentYear, month: currentMonth });
+          if (target.mode === "month") {
+            setYear(target.year);
+            setMonth(target.month);
+            setRecent(false);
+          }
         }
         setResolvingDefault(false);
       })
@@ -188,10 +195,13 @@ export default function DecksToBeatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fetch event summaries when month/year changes
+  // Fetch event summaries when the month (or the recent window) changes
   useEffect(() => {
     if (resolvingDefault) return;
-    fetch(`/api/decks/events?year=${year}&month=${month}`)
+    const eventsUrl = recent
+      ? `/api/decks/events?year=${currentYear}&month=${currentMonth}&months=${DECKS_TO_BEAT_RECENT_MONTHS}`
+      : `/api/decks/events?year=${year}&month=${month}`;
+    fetch(eventsUrl)
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -202,7 +212,7 @@ export default function DecksToBeatPage() {
         }
       })
       .catch(() => {});
-  }, [year, month, resolvingDefault]);
+  }, [year, month, recent, currentYear, currentMonth, resolvingDefault]);
 
   // Group events by format
   const eventsByFormat = useMemo(() => {
@@ -218,7 +228,8 @@ export default function DecksToBeatPage() {
   useEffect(() => {
     if (resolvingDefault) return; // don't write date= until the default resolves
     const params = new URLSearchParams();
-    params.set("date", toDateParam(year, month));
+    // No date= means the recent window, so a shared link stays current.
+    if (!recent) params.set("date", toDateParam(year, month));
     if (format && format !== "Classic Constructed") {
       params.set("format", FORMAT_ABBREV[format] ?? format.toLowerCase());
     }
@@ -227,8 +238,9 @@ export default function DecksToBeatPage() {
     if (username) params.set("username", username);
     if (selectedEvent) params.set("event", selectedEvent);
     if (page > 1) params.set("page", String(page));
-    router.replace(`/decks/to-beat?${params.toString()}`, { scroll: false });
-  }, [year, month, format, heroName, search, username, selectedEvent, page, resolvingDefault]);
+    const qs = params.toString();
+    router.replace(qs ? `/decks/to-beat?${qs}` : "/decks/to-beat", { scroll: false });
+  }, [year, month, recent, format, heroName, search, username, selectedEvent, page, resolvingDefault]);
 
   // Fetch data
   const fetchDecks = useCallback(async () => {
@@ -239,8 +251,11 @@ export default function DecksToBeatPage() {
         // Tournament finish 1st → last (unplaced last); the default is
         // updated_at DESC, i.e. whatever order the batch was imported in.
         sortBy: "placing",
-        year,
-        month,
+        ...(recent
+          ? (({ dateFrom, dateTo }) => ({ dateFrom, dateTo }))(
+              monthWindow({ year: currentYear, month: currentMonth }, DECKS_TO_BEAT_RECENT_MONTHS)
+            )
+          : { year, month }),
         ...(format && { format: format as DeckFormat }),
         ...(heroName && { heroName }),
         ...(search && { search }),
@@ -254,7 +269,7 @@ export default function DecksToBeatPage() {
       setTotal(result.data.total);
     }
     setLoading(false);
-  }, [year, month, format, heroName, search, username, selectedEvent, page]);
+  }, [year, month, recent, currentYear, currentMonth, format, heroName, search, username, selectedEvent, page]);
 
   useEffect(() => { if (!resolvingDefault) fetchDecks(); }, [fetchDecks, resolvingDefault]);
 
@@ -285,7 +300,14 @@ export default function DecksToBeatPage() {
 
   const handleMonthChange = (value: string) => {
     const parsed = parseDateParam(value);
-    if (parsed) { setYear(parsed.year); setMonth(parsed.month); setSelectedEvent(""); setPage(1); }
+    if (parsed) { setYear(parsed.year); setMonth(parsed.month); setRecent(false); setSelectedEvent(""); setPage(1); }
+  };
+
+  const handleShowRecent = () => {
+    if (recent) return;
+    setRecent(true);
+    setSelectedEvent("");
+    setPage(1);
   };
 
   const handleEventSelect = (eventName: string, eventFormat: string) => {
@@ -333,7 +355,11 @@ export default function DecksToBeatPage() {
   };
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
-  const monthLabel = `${MONTH_LABELS[month - 1]} ${year}`;
+  // "October – December 2026", or "November 2025 – January 2026" across a year
+  const recentStart = monthWindow({ year: currentYear, month: currentMonth }, DECKS_TO_BEAT_RECENT_MONTHS).start;
+  const monthLabel = recent
+    ? `${MONTH_LABELS[recentStart.month - 1]}${recentStart.year !== currentYear ? ` ${recentStart.year}` : ""} – ${MONTH_LABELS[currentMonth - 1]} ${currentYear}`
+    : `${MONTH_LABELS[month - 1]} ${year}`;
 
   // ── Sidebar content ─────────────────────────────────────────────────────────
 
@@ -415,9 +441,21 @@ export default function DecksToBeatPage() {
 
       {/* Controls row */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
+        <button
+          onClick={handleShowRecent}
+          aria-pressed={recent}
+          className={`h-9 px-3 rounded-md border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            recent
+              ? "bg-blue-600 border-blue-600 text-white"
+              : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-blue-400"
+          }`}
+        >
+          Last {DECKS_TO_BEAT_RECENT_MONTHS} months
+        </button>
         <input
           type="month"
-          value={toMonthInputValue(year, month)}
+          aria-label="Show one month"
+          value={recent ? "" : toMonthInputValue(year, month)}
           max={toMonthInputValue(currentYear, currentMonth)}
           onChange={(e) => handleMonthChange(e.target.value)}
           className="h-9 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm px-3 text-gray-700 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"

@@ -1048,11 +1048,13 @@ export interface IDeckService {
   ): AsyncResult<boolean>;
 
   /**
-   * Get distinct events for featured decks in a given month/year.
+   * Get distinct events for featured decks in a given month/year, or in the
+   * `months` months ending with it (newest event first).
    */
   getEventSummaries(
     year: number,
-    month: number
+    month: number,
+    months?: number
   ): AsyncResult<{ eventName: string; eventDate: string; format: string; count: number }[]>;
 
   /**

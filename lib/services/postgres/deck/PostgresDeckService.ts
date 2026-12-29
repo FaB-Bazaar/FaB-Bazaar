@@ -56,6 +56,7 @@ import type {
 } from '../../contracts/IDeckService';
 import type { AsyncResult, PaginationOptions } from '../../contracts/common';
 import { pickLanguageVariant } from '@/lib/deck/language-variant';
+import { monthWindow } from '@/lib/deck/decks-to-beat-default-month';
 import { computeArchetypeConsensus, type ConsensusDeck } from '@/lib/deck/analytics';
 import { getHeroInfo, validateHeroFormatLegality } from '@/lib/fab-constants/heroes';
 import { isFutureReleaseCard, isFutureSilverAgeCard } from '../future-release';
@@ -2218,18 +2219,17 @@ export class PostgresDeckService implements IDeckService {
 
   /**
    * Get distinct events for featured decks in a given month/year,
-   * grouped by format with deck count.
+   * grouped by format with deck count. `months` > 1 widens it to that many
+   * months ending with the given one (the Decks to Beat default view), listed
+   * newest event first.
    */
   async getEventSummaries(
     year: number,
-    month: number
+    month: number,
+    months = 1
   ): AsyncResult<{ eventName: string; eventDate: string; format: string; count: number }[]> {
     try {
-      const mm = String(month).padStart(2, '0');
-      const start = `${year}-${mm}-01`;
-      const nextMonth = month === 12 ? 1 : month + 1;
-      const nextYear = month === 12 ? year + 1 : year;
-      const end = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
+      const { dateFrom: start, dateTo: end } = monthWindow({ year, month }, months);
 
       const rows = await db
         .select({
@@ -2248,7 +2248,7 @@ export class PostgresDeckService implements IDeckService {
           )
         )
         .groupBy(decks.eventName, decks.eventDate, decks.format)
-        .orderBy(decks.format, decks.eventDate);
+        .orderBy(decks.format, months > 1 ? desc(decks.eventDate) : decks.eventDate);
 
       return {
         success: true,
