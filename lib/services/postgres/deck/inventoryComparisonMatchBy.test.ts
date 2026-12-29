@@ -98,4 +98,24 @@ describe('getInventoryComparison matchBy', () => {
     // Card mode keys rows by card — cardUniqueId is what clients map on.
     expect(ownedRow!.cardUniqueId).toBe(sharedCardUniqueId);
   });
+
+  // The Decks to Beat "Do I own this?" panel links each card to the cheapest
+  // printing and prices the gap at it, not at whatever printing the deck lists.
+  it("every row names the card's cheapest priced English printing", async () => {
+    const cheapest = await db.execute(sql`
+      SELECT printing_id, tcg_low FROM printings
+      WHERE card_unique_id = ${sharedCardUniqueId} AND language = 'en' AND tcg_low > 0
+      ORDER BY tcg_low ASC, printing_id ASC LIMIT 1`);
+    const expected = cheapest.rows[0] as { printing_id: string; tcg_low: number } | undefined;
+    if (!expected) throw new Error('Fixture card has no priced English printing');
+
+    for (const matchBy of ['card', 'printing'] as const) {
+      const res = await service.getInventoryComparison(deckPublicId, testUserId, { matchBy });
+      expect(res.success).toBe(true);
+      if (!res.success) return;
+      const row = [...res.data.owned, ...res.data.partial, ...res.data.missing].find((r) => r.printingId === printingA);
+      expect(row!.cheapestPrintingId).toBe(expected.printing_id);
+      expect(row!.cheapestTcgLow).toBeCloseTo(Number(expected.tcg_low), 2);
+    }
+  });
 });

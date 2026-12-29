@@ -3027,6 +3027,22 @@ export class PostgresDeckService implements IDeckService {
         }
       }
 
+      // Each card's cheapest priced English printing — what the Decks to Beat
+      // "Do I own this?" panel links to and prices the gap at. One query for
+      // the whole deck.
+      const cheapestByCard = new Map<string, { printingId: string; tcgLow: number }>();
+      if (cardUniqueIds.length > 0) {
+        const cheapestRows = await db.execute(sql`
+          SELECT DISTINCT ON (card_unique_id) card_unique_id, printing_id, tcg_low
+          FROM printings
+          WHERE card_unique_id IN (${sql.join(cardUniqueIds.map((id) => sql`${id}`), sql`, `)})
+            AND language = 'en' AND tcg_low > 0
+          ORDER BY card_unique_id, tcg_low ASC, printing_id ASC`);
+        for (const r of cheapestRows.rows as Array<{ card_unique_id: string; printing_id: string; tcg_low: number | string }>) {
+          cheapestByCard.set(r.card_unique_id, { printingId: r.printing_id, tcgLow: Number(r.tcg_low) });
+        }
+      }
+
       // Categorize each deck printing as owned / partial / missing
       const ownedItems: any[] = [];
       const missingItems: any[] = [];
@@ -3052,6 +3068,8 @@ export class PostgresDeckService implements IDeckService {
           tcgMarket: tcgMarket ?? undefined,
           tcgplayerUrl: tcgplayerUrl ?? undefined,
           imageUrl: imageUrl ?? undefined,
+          cheapestPrintingId: (cardUniqueId && cheapestByCard.get(cardUniqueId)?.printingId) || undefined,
+          cheapestTcgLow: (cardUniqueId && cheapestByCard.get(cardUniqueId)?.tcgLow) || undefined,
           needed,
           owned: effectiveOwned,
           // Extra fields expected by the collection tab UI

@@ -29,7 +29,44 @@ function PitchDot({ pitch }: { pitch: number }) {
   );
 }
 
-const cardLabel = (name: string, pitch: number) => (PITCH_NAME[pitch] ? `${name} (${PITCH_NAME[pitch]})` : name);
+interface Preview { name: string; imageUrl: string; top: number }
+
+// Card image shown beside the panel while a card's link is hovered or focused.
+const PREVIEW_WIDTH = 240;
+const PREVIEW_HEIGHT = 336;
+
+/** The card's name as a link to its printing page (cheapest printing), opening in a new tab so the panel stays put. */
+function CardLink({
+  row,
+  onPreview,
+}: {
+  row: { name: string; pitch: number; linkPrintingId: string; imageUrl: string | null };
+  onPreview: (preview: Preview | null) => void;
+}) {
+  const show = (el: HTMLElement) => {
+    if (!row.imageUrl) return;
+    const rect = el.getBoundingClientRect();
+    const top = Math.max(72, Math.min(rect.top + rect.height / 2 - PREVIEW_HEIGHT / 2, window.innerHeight - PREVIEW_HEIGHT - 8));
+    onPreview({ name: row.name, imageUrl: row.imageUrl, top });
+  };
+  return (
+    <Link
+      href={`/printing/${row.linkPrintingId}`}
+      target="_blank"
+      rel="noopener"
+      onMouseEnter={(e) => show(e.currentTarget)}
+      onMouseLeave={() => onPreview(null)}
+      onFocus={(e) => show(e.currentTarget)}
+      onBlur={() => onPreview(null)}
+      className="min-w-0 flex-1 truncate rounded text-gray-900 hover:text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:text-gray-100 dark:hover:text-blue-400"
+    >
+      {row.name}
+      <span className="sr-only">
+        {PITCH_NAME[row.pitch] ? ` (${PITCH_NAME[row.pitch]})` : ""}, opens the printing page in a new tab
+      </span>
+    </Link>
+  );
+}
 
 interface DeckOwnershipPanelProps {
   deck: PublicDeckSummaryDTO;
@@ -47,10 +84,12 @@ type State =
 export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange, onClose }: DeckOwnershipPanelProps) {
   const setCollapsed = onCollapsedChange;
   const [state, setState] = useState<State>({ status: "loading" });
+  const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });
+    setPreview(null);
     decksClient
       .getInventoryComparison(deck.publicId, { binderMode: "all", matchBy: "card" })
       .then((result) => {
@@ -90,6 +129,20 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
   }
 
   return (
+    <>
+    {preview && (
+      // Decorative: the link already names the card. Sits just left of the panel; hidden where the panel is full width.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={preview.imageUrl}
+        alt=""
+        data-testid="ownership-card-preview"
+        width={PREVIEW_WIDTH}
+        height={PREVIEW_HEIGHT}
+        className="pointer-events-none fixed right-[24.5rem] z-50 hidden rounded-xl shadow-2xl sm:block"
+        style={{ top: preview.top, width: PREVIEW_WIDTH }}
+      />
+    )}
     <aside
       aria-label="Your collection compared with this deck"
       className="fixed bottom-0 right-0 top-16 z-40 flex w-full max-w-sm flex-col border-l border-gray-300 bg-white shadow-xl dark:border-gray-600 dark:bg-gray-800"
@@ -182,10 +235,7 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
                         {row.short}x
                       </span>
                       <PitchDot pitch={row.pitch} />
-                      <span className="min-w-0 flex-1 truncate text-gray-900 dark:text-gray-100" title={cardLabel(row.name, row.pitch)}>
-                        {row.name}
-                        <span className="sr-only">{PITCH_NAME[row.pitch] ? ` (${PITCH_NAME[row.pitch]})` : ""}</span>
-                      </span>
+                      <CardLink row={row} onPreview={setPreview} />
                       {row.owned > 0 && (
                         <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
                           have {row.owned} of {row.needed}
@@ -216,10 +266,7 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
                         {row.needed}x
                       </span>
                       <PitchDot pitch={row.pitch} />
-                      <span className="min-w-0 flex-1 truncate text-gray-900 dark:text-gray-100" title={cardLabel(row.name, row.pitch)}>
-                        {row.name}
-                        <span className="sr-only">{PITCH_NAME[row.pitch] ? ` (${PITCH_NAME[row.pitch]})` : ""}</span>
-                      </span>
+                      <CardLink row={row} onPreview={setPreview} />
                     </li>
                   ))}
                 </ul>
@@ -229,5 +276,6 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
         )}
       </div>
     </aside>
+    </>
   );
 }

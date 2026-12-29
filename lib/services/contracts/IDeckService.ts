@@ -474,9 +474,13 @@ export interface InventoryComparisonDTO {
     owned: number;
     conditions: string[];
     binderNames: string[];
+    imageUrl?: string;
     tcgLow?: number;
     tcgMarket?: number;
     tcgplayerUrl?: string;
+    /** The card's cheapest priced English printing (any set/edition/foiling) and its tcg_low; absent when none is priced. */
+    cheapestPrintingId?: string;
+    cheapestTcgLow?: number;
   }>;
   missing: Array<{
     printingId: string;
@@ -487,6 +491,9 @@ export interface InventoryComparisonDTO {
     tcgLow?: number;
     tcgMarket?: number;
     tcgplayerUrl?: string;
+    /** The card's cheapest priced English printing (any set/edition/foiling) and its tcg_low; absent when none is priced. */
+    cheapestPrintingId?: string;
+    cheapestTcgLow?: number;
     imageUrl?: string;
   }>;
   partial: Array<{
@@ -500,6 +507,9 @@ export interface InventoryComparisonDTO {
     tcgLow?: number;
     tcgMarket?: number;
     tcgplayerUrl?: string;
+    /** The card's cheapest priced English printing (any set/edition/foiling) and its tcg_low; absent when none is priced. */
+    cheapestPrintingId?: string;
+    cheapestTcgLow?: number;
     imageUrl?: string;
   }>;
   summary: {

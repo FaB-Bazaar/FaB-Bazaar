@@ -3,9 +3,11 @@
 // getInventoryComparison, matchBy 'card' — any printing of a card counts),
 // split into the copies still needed and the cards already covered.
 //
-// Prices are tcg_low only. A card with no tcg_low shows no cost and is left
-// out of the cost to finish (counted in `unpriced`), so the total always
-// equals the sum of the rows on screen.
+// Each card links to its printing page on the card's CHEAPEST printing, and the
+// gap is priced at that printing (the cheapest way to fill it), falling back to
+// the printing the deck lists. Prices are tcg_low only. A card with no tcg_low
+// shows no cost and is left out of the cost to finish (counted in `unpriced`),
+// so the total always equals the sum of the rows on screen.
 
 import type { InventoryComparisonDTO } from '@/lib/services/contracts/IDeckService'
 
@@ -18,8 +20,12 @@ export interface OwnershipNeedRow {
   owned: number
   /** copies still to get */
   short: number
-  /** short × tcg_low, null when the card has no tcg_low */
+  /** short × tcg_low of the cheapest printing, null when the card has no tcg_low */
   cost: number | null
+  /** printing page to open: the cheapest printing, else the one the deck lists */
+  linkPrintingId: string
+  /** card image for the hover preview */
+  imageUrl: string | null
 }
 
 export interface OwnershipHaveRow {
@@ -28,6 +34,8 @@ export interface OwnershipHaveRow {
   pitch: number
   needed: number
   owned: number
+  linkPrintingId: string
+  imageUrl: string | null
 }
 
 export interface OwnershipPanelModel {
@@ -45,18 +53,26 @@ const byPitchThenName = (a: { pitch: number; name: string }, b: { pitch: number;
 
 export function buildOwnershipPanel(comparison: InventoryComparisonDTO): OwnershipPanelModel {
   const needRow = (
-    r: { printingId: string; cardUniqueId?: string; cardName: string; pitch?: number; needed: number; tcgLow?: number },
+    r: {
+      printingId: string; cardUniqueId?: string; cardName: string; pitch?: number; needed: number
+      tcgLow?: number; cheapestPrintingId?: string; cheapestTcgLow?: number; imageUrl?: string
+    },
     owned: number,
     short: number,
-  ): OwnershipNeedRow => ({
+  ): OwnershipNeedRow => {
+    const price = typeof r.cheapestTcgLow === 'number' ? r.cheapestTcgLow : r.tcgLow
+    return {
     key: r.cardUniqueId ?? r.printingId,
     name: r.cardName,
     pitch: r.pitch ?? 0,
     needed: r.needed,
     owned,
     short,
-    cost: typeof r.tcgLow === 'number' ? cents(short * r.tcgLow) : null,
-  })
+    cost: typeof price === 'number' ? cents(short * price) : null,
+    linkPrintingId: r.cheapestPrintingId ?? r.printingId,
+    imageUrl: r.imageUrl ?? null,
+    }
+  }
 
   const need = [
     ...comparison.missing.map(r => needRow(r, 0, r.needed)),
@@ -64,7 +80,10 @@ export function buildOwnershipPanel(comparison: InventoryComparisonDTO): Ownersh
   ].sort(byPitchThenName)
 
   const have = comparison.owned
-    .map(r => ({ key: r.cardUniqueId ?? r.printingId, name: r.cardName, pitch: r.pitch ?? 0, needed: r.needed, owned: r.owned }))
+    .map(r => ({
+      key: r.cardUniqueId ?? r.printingId, name: r.cardName, pitch: r.pitch ?? 0, needed: r.needed, owned: r.owned,
+      linkPrintingId: r.cheapestPrintingId ?? r.printingId, imageUrl: r.imageUrl ?? null,
+    }))
     .sort(byPitchThenName)
 
   const { totalNeeded, totalOwned, totalMissing, completionPercentage } = comparison.summary

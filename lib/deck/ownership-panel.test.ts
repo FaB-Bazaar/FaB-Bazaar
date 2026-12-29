@@ -26,7 +26,7 @@ describe('buildOwnershipPanel', () => {
       missing: [row('Command and Conquer', 1, 3, { tcgLow: 46.99, tcgMarket: 50.19 })] as any,
     }))
     expect(panel.need).toEqual([
-      { key: 'Command and Conquer-1', name: 'Command and Conquer', pitch: 1, needed: 3, owned: 0, short: 3, cost: 140.97 },
+      { key: 'Command and Conquer-1', name: 'Command and Conquer', pitch: 1, needed: 3, owned: 0, short: 3, cost: 140.97, linkPrintingId: 'Command and Conquer-1', imageUrl: null },
     ])
   })
 
@@ -35,7 +35,7 @@ describe('buildOwnershipPanel', () => {
       partial: [row('Sink Below', 1, 3, { owned: 1, shortage: 2, tcgLow: 0.88 })] as any,
     }))
     expect(panel.need).toEqual([
-      { key: 'Sink Below-1', name: 'Sink Below', pitch: 1, needed: 3, owned: 1, short: 2, cost: 1.76 },
+      { key: 'Sink Below-1', name: 'Sink Below', pitch: 1, needed: 3, owned: 1, short: 2, cost: 1.76, linkPrintingId: 'Sink Below-1', imageUrl: null },
     ])
   })
 
@@ -44,7 +44,7 @@ describe('buildOwnershipPanel', () => {
       owned: [row('Pummel', 1, 3, { owned: 3 })] as any,
     }))
     expect(panel.need).toEqual([])
-    expect(panel.have).toEqual([{ key: 'Pummel-1', name: 'Pummel', pitch: 1, needed: 3, owned: 3 }])
+    expect(panel.have).toEqual([{ key: 'Pummel-1', name: 'Pummel', pitch: 1, needed: 3, owned: 3, linkPrintingId: 'Pummel-1', imageUrl: null }])
   })
 
   it('leaves the cost out when the card has no tcg_low — never the market price', () => {
@@ -60,6 +60,25 @@ describe('buildOwnershipPanel', () => {
       partial: [row('Big Bertha', 3, 3, { owned: 1, shortage: 2 }), row('Aether Sink', 2, 1, { owned: 0, shortage: 1 })] as any,
     }))
     expect(panel.need.map(r => r.name)).toEqual(["Fyendal's Spring Tunic", 'Crankshaft', 'Aether Sink', 'Big Bertha', 'Zipper Hit'])
+  })
+
+  // Each card links to its printing page, on the cheapest printing, and the
+  // cost shown is that printing's price — the cheapest way to fill the gap.
+  it('links a card to its cheapest printing and prices the gap at it', () => {
+    const panel = buildOwnershipPanel(comparison({
+      missing: [row('Command and Conquer', 1, 3, { tcgLow: 46.99, cheapestPrintingId: 'cheap-cnc', cheapestTcgLow: 40, imageUrl: 'https://img/cnc' })] as any,
+      owned: [row('Pummel', 1, 3, { owned: 3, cheapestPrintingId: 'cheap-pummel', imageUrl: 'https://img/pummel' })] as any,
+    }))
+    expect(panel.need[0]).toMatchObject({ linkPrintingId: 'cheap-cnc', cost: 120, imageUrl: 'https://img/cnc' })
+    expect(panel.have[0]).toMatchObject({ linkPrintingId: 'cheap-pummel', imageUrl: 'https://img/pummel' })
+  })
+
+  it('falls back to the printing the deck lists when the card has no cheapest printing', () => {
+    const panel = buildOwnershipPanel(comparison({
+      missing: [row('Mystery Promo', undefined, 1, { tcgLow: 5 })] as any,
+    }))
+    expect(panel.need[0]).toMatchObject({ linkPrintingId: 'Mystery Promo-0', cost: 5 })
+    expect(panel.need[0].imageUrl).toBeNull()
   })
 
   it('totals copies, not card names', () => {
