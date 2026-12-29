@@ -69,6 +69,43 @@ describe('buildDeckExportText', () => {
     ].join('\n'))
   })
 
+  // Equipment has been stored under the main deck by several add paths (the
+  // "assembly maxx" export listed Breaker Helm Protos and Cogwerx Base Legs
+  // under "Deck cards"). The export sorts by card type, like the deck editor.
+  it('lists equipment and weapons stored in the main deck under Arena cards', () => {
+    const text = buildDeckExportText(deck({
+      equipment: [card('Banksy', 1, undefined, { types: ['mechanologist', 'weapon', 'wrench', '2h'] })],
+      maindeck: [
+        card('Breaker Helm Protos', 1, undefined, { types: ['mechanologist', 'equipment', 'base', 'head'] }),
+        card('Cogwerx Base Legs', 1, undefined, { types: ['mechanologist', 'equipment', 'base', 'legs'] }),
+        card('Zipper Hit', 3, 1, { types: ['mechanologist', 'action', 'attack'] }),
+      ],
+    }))
+    expect(text.split('\n').slice(4)).toEqual([
+      'Arena cards',
+      '1x Banksy',
+      '1x Breaker Helm Protos',
+      '1x Cogwerx Base Legs',
+      '',
+      'Deck cards',
+      '3x Zipper Hit (red)',
+    ])
+  })
+
+  it('keeps Evo equipment in Deck cards', () => {
+    const text = buildDeckExportText(deck({
+      maindeck: [card('Evo Steel Soul Memory', 1, 3, { types: ['mechanologist', 'equipment', 'evo', 'head'] })],
+    }))
+    expect(text.split('\n').slice(4)).toEqual(['Deck cards', '1x Evo Steel Soul Memory (blue)'])
+  })
+
+  it('does not list a hero card stored in the main deck as a deck card', () => {
+    const text = buildDeckExportText(deck({
+      maindeck: [card("Maxx 'The Hype' Nitro", 1, undefined, { types: ['mechanologist', 'hero'] }), card('Zipper Hit', 3, 1)],
+    }))
+    expect(text.split('\n').slice(4)).toEqual(['Deck cards', '3x Zipper Hit (red)'])
+  })
+
   it('leaves out a section with no cards', () => {
     const text = buildDeckExportText(deck({ maindeck: [card('Sink Below', 3, 1)] }))
     expect(text).not.toContain('Arena cards')
