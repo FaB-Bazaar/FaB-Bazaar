@@ -35,6 +35,7 @@ import { HERO_INFO, YOUNG_HERO_INFO, sortPrintings, TALISHAR_HERO_IDS } from "@/
 
 // Import deck-specific components
 import DeckCard from "@/components/deck/DeckCard";
+import DeckOwnershipPanel from "@/components/deck/DeckOwnershipPanel";
 import CreateDeckDialog from "@/components/deck/CreateDeckDialog";
 import ImportFabraryDialog from "@/components/deck/ImportFabraryDialog";
 import DeckStats from "@/components/deck/DeckStats";
@@ -123,6 +124,17 @@ export default function DecksPage() {
   const [importFabraryOpen, setImportFabraryOpen] = useState(false);
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null);
   const [settingsDeck, setSettingsDeck] = useState<Deck | null>(null);
+  // "Do I own this?" — the deck open in the right-hand collection panel (same
+  // panel as Decks to Beat). While it is expanded the page gives it the
+  // right-hand strip, so it sits beside the deck grid and not over it.
+  const [compareDeck, setCompareDeck] = useState<Deck | null>(null);
+  const [compareCollapsed, setCompareCollapsed] = useState(false);
+  const panelDocked = !!compareDeck && !compareCollapsed;
+  const handleCompare = (deck: Deck) => {
+    setCompareCollapsed(false);
+    // The same deck's link again closes the panel.
+    setCompareDeck((current) => (current?.publicId === deck.publicId ? null : deck));
+  };
 
   // Fetch user's decks and Metafy status
   useEffect(() => {
@@ -648,6 +660,14 @@ export default function DecksPage() {
 
   return (
     <div className="min-h-screen bg-gray-200 dark:bg-gray-900 overflow-x-hidden">
+      {compareDeck && (
+        <DeckOwnershipPanel
+          deck={compareDeck}
+          collapsed={compareCollapsed}
+          onCollapsedChange={setCompareCollapsed}
+          onClose={() => setCompareDeck(null)}
+        />
+      )}
       {/* Create Deck Dialog */}
       <CreateDeckDialog
         open={createDeckOpen}
@@ -703,7 +723,7 @@ export default function DecksPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <div className="container mx-auto px-4 py-6">
+      <div className={`container mx-auto px-4 py-6 ${panelDocked ? "lg:mr-96 lg:ml-0 lg:w-auto lg:max-w-none" : ""}`}>
         {/* Header */}
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-4">
@@ -911,7 +931,7 @@ export default function DecksPage() {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className={`grid grid-cols-1 gap-6 ${panelDocked ? "lg:grid-cols-2 xl:grid-cols-3" : "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"}`}>
                 {filteredAndSortedDecks.map((deck) => (
                   <DeckCard
                     key={deck.publicId}
@@ -929,6 +949,8 @@ export default function DecksPage() {
                     sentTo={sendTo.shares[deck.publicId]}
                     onToggleSendTo={handleToggleSendTo}
                     onFolderClick={(folder) => { setFilterFolder(folder); setActiveTab("decks"); }}
+                    onCompare={() => handleCompare(deck)}
+                    comparing={compareDeck?.publicId === deck.publicId}
                   />
                 ))}
               </div>

@@ -22,6 +22,7 @@ import {
   Shield,
   Pin,
   Folder,
+  PackageCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import TalisharToggle from "@/components/deck/TalisharToggle";
@@ -99,6 +100,10 @@ interface DeckCardProps {
   onSettings?: () => void;
   /** When provided, the folder chip becomes a button that filters the list by that folder. */
   onFolderClick?: (folder: string) => void;
+  /** Shows a "Do I own this?" link that hands the deck to the caller (/decks opens its collection side panel). */
+  onCompare?: () => void;
+  /** This deck is the one currently open in the caller's comparison panel. */
+  comparing?: boolean;
 }
 
 export default function DeckCard({
@@ -116,6 +121,8 @@ export default function DeckCard({
   onChangeVisibility,
   onSettings,
   onFolderClick,
+  onCompare,
+  comparing,
 }: DeckCardProps) {
   const [heroPreview, setHeroPreview] = useState<{ url: string; x: number; y: number } | null>(null);
   
@@ -462,6 +469,19 @@ export default function DeckCard({
 
       {/* Actions */}
       <div className="p-4 border-t border-gray-300 dark:border-gray-700">
+        {onCompare && totalCards > 0 && (
+          <button
+            type="button"
+            onClick={onCompare}
+            aria-pressed={!!comparing}
+            className={`mb-3 inline-flex items-center gap-1.5 rounded text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+              comparing ? "text-blue-700 dark:text-blue-300 underline" : "text-blue-600 dark:text-blue-400"
+            }`}
+          >
+            <PackageCheck className="h-4 w-4" aria-hidden="true" />
+            Do I own this?
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <Button
             variant="default"

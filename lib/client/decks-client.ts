@@ -387,13 +387,14 @@ export async function swapPrinting(
  */
 export async function getInventoryComparison(
   publicId: string,
-  options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card' }
+  options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card'; playableOnly?: boolean }
 ): Promise<ApiResponse<InventoryComparisonDTO>> {
   try {
     const params = buildQueryParams({
       binderMode: options?.binderMode || 'all',
       binderId: options?.binderId,
       ...(options?.matchBy ? { matchBy: options.matchBy } : {}),
+      ...(options?.playableOnly ? { playableOnly: 'true' } : {}),
     });
 
     const response = await fetch(

@@ -1248,13 +1248,14 @@ export interface IDeckService {
    *
    * @param publicId - The deck's public ID
    * @param userId - The user
-   * @param options - Comparison options (binderMode, specific binderId)
+   * @param options - Comparison options (binderMode, specific binderId). `playableOnly` leaves the benched
+   *   maybe-pile and tokens out of what the deck needs (the "Do I own this?" panel).
    * @returns Comparison result with owned/missing/partial breakdowns
    */
   getInventoryComparison(
     publicId: string,
     userId: string,
-    options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card' }
+    options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card'; playableOnly?: boolean }
   ): AsyncResult<InventoryComparisonDTO>;
 
   /**

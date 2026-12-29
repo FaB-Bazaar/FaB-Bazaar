@@ -1,7 +1,8 @@
 "use client";
 
-// "Do I own this?" — a deck from Decks to Beat compared with the signed-in
-// user's collection, in a panel docked to the right edge of the page. It is
+// "Do I own this?" — a deck (a Decks to Beat entry, or one of the user's own on
+// /decks) compared with the signed-in user's collection, in a panel docked to
+// the right edge of the page. It is
 // not a modal: the deck grid stays usable, and picking another deck's link
 // swaps the panel's contents. Collapses to a tab on the edge.
 
@@ -10,7 +11,6 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decksClient } from "@/lib/client";
-import type { PublicDeckSummaryDTO } from "@/lib/services/contracts/IDeckService";
 import { buildOwnershipPanel, type OwnershipPanelModel } from "@/lib/deck/ownership-panel";
 
 const PITCH_DOT: Record<number, string> = {
@@ -69,7 +69,7 @@ function CardLink({
 }
 
 interface DeckOwnershipPanelProps {
-  deck: PublicDeckSummaryDTO;
+  deck: { publicId: string; name: string };
   /** Collapsed to the edge tab. Owned by the page, which gives the panel room only while it is expanded. */
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
@@ -91,7 +91,7 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
     setState({ status: "loading" });
     setPreview(null);
     decksClient
-      .getInventoryComparison(deck.publicId, { binderMode: "all", matchBy: "card" })
+      .getInventoryComparison(deck.publicId, { binderMode: "all", matchBy: "card", playableOnly: true })
       .then((result) => {
         if (cancelled) return;
         if (result.success) setState({ status: "ready", model: buildOwnershipPanel(result.data) });
@@ -217,7 +217,7 @@ export default function DeckOwnershipPanel({ deck, collapsed, onCollapsedChange,
                 </p>
               )}
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-                Any printing of a card counts, from all your binders.
+                Any printing of a card counts, from all your binders. Bench and tokens are left out.
               </p>
             </div>
 

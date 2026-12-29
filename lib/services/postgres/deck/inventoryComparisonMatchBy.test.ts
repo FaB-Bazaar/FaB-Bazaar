@@ -99,6 +99,29 @@ describe('getInventoryComparison matchBy', () => {
     expect(ownedRow!.cardUniqueId).toBe(sharedCardUniqueId);
   });
 
+  // The "Do I own this?" panel compares the PLAYABLE deck: the benched
+  // maybe-pile and tokens are not cards you need to own to build it.
+  it('playableOnly leaves benched cards and tokens out of what is needed', async () => {
+    const other = await db.execute(sql`
+      SELECT printing_id FROM printings
+      WHERE card_unique_id <> ${sharedCardUniqueId} AND tcg_low > 0 AND language = 'en'
+      ORDER BY printing_id LIMIT 2`);
+    const [benchedPrinting, tokenPrinting] = (other.rows as Array<{ printing_id: string }>).map((r) => r.printing_id);
+    await db.insert(deckCards).values([
+      { id: crypto.randomUUID(), deckId, printingId: benchedPrinting, quantity: 3, category: 'benched' },
+      { id: crypto.randomUUID(), deckId, printingId: tokenPrinting, quantity: 2, category: 'tokens' },
+    ]);
+
+    const all = await service.getInventoryComparison(deckPublicId, testUserId, { matchBy: 'card' });
+    const playable = await service.getInventoryComparison(deckPublicId, testUserId, { matchBy: 'card', playableOnly: true });
+    expect(all.success && playable.success).toBe(true);
+    if (!all.success || !playable.success) return;
+    expect(all.data.summary.totalNeeded).toBe(6);
+    expect(playable.data.summary.totalNeeded).toBe(1);
+    expect(playable.data.missing).toEqual([]);
+    expect(playable.data.owned.map((o) => o.printingId)).toEqual([printingA]);
+  });
+
   // The Decks to Beat "Do I own this?" panel links each card to the cheapest
   // printing and prices the gap at it, not at whatever printing the deck lists.
   it("every row names the card's cheapest priced English printing", async () => {

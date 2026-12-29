@@ -13,6 +13,7 @@ export async function GET(
     const binderMode = searchParams.get('binderMode') || 'all';
     const binderId = searchParams.get('binderId');
     const matchBy = searchParams.get('matchBy') === 'card' ? 'card' : undefined;
+    const playableOnly = searchParams.get('playableOnly') === 'true';
 
     // Authentication
     const authResult = await authenticateRequest(request, {});
@@ -30,7 +31,8 @@ export async function GET(
       {
         binderMode: binderMode as 'all' | 'specific',
         binderId: binderId || undefined,
-        ...(matchBy ? { matchBy } : {})
+        ...(matchBy ? { matchBy } : {}),
+        ...(playableOnly ? { playableOnly } : {})
       }
     );
 

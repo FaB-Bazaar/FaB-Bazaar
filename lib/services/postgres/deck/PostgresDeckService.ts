@@ -2871,7 +2871,7 @@ export class PostgresDeckService implements IDeckService {
   async getInventoryComparison(
     publicId: string,
     userId: string,
-    options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card' }
+    options?: { binderMode?: 'all' | 'specific'; binderId?: string; matchBy?: 'printing' | 'card'; playableOnly?: boolean }
   ): AsyncResult<InventoryComparisonDTO> {
     // 'printing' (default): a deck slot is satisfied only by the exact printing.
     // 'card': any printing of the same card (card_unique_id, i.e. same pitch)
@@ -2907,7 +2907,12 @@ export class PostgresDeckService implements IDeckService {
         .from(deckCards)
         .leftJoin(printings, eq(deckCards.printingId, printings.printingId))
         .leftJoin(cards, eq(printings.cardUniqueId, cards.cardUniqueId))
-        .where(eq(deckCards.deckId, deckId));
+        .where(
+          options?.playableOnly
+            // The playable deck: the benched maybe-pile and tokens are not cards to own.
+            ? and(eq(deckCards.deckId, deckId), sql`${deckCards.category} NOT IN ('benched', 'tokens')`)
+            : eq(deckCards.deckId, deckId)
+        );
 
       if (deckCardRows.length === 0) {
         return {
