@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { decksClient } from "@/lib/client";
 import CommunityDeckCard from "@/components/deck/CommunityDeckCard";
+import DeckOwnershipPanel from "@/components/deck/DeckOwnershipPanel";
 import type { PublicDeckSummaryDTO, DeckFormat } from "@/lib/services/contracts/IDeckService";
 import { HERO_INFO, YOUNG_HERO_INFO } from "@/lib/fab-constants";
 import { useExcludedHeroIds } from "@/hooks/banned-cards/useExcludedHeroIds";
@@ -331,6 +332,22 @@ export default function DecksToBeatPage() {
     });
   };
 
+  // "Do I own this?" — the deck open in the right-hand collection panel.
+  const [compareDeck, setCompareDeck] = useState<PublicDeckSummaryDTO | null>(null);
+  const [compareCollapsed, setCompareCollapsed] = useState(false);
+  // While the panel is expanded the page gives it the right-hand strip, so it
+  // sits beside the deck grid and not over it (wide screens only).
+  const panelDocked = !!compareDeck && !!user && !compareCollapsed;
+  const handleCompare = (deck: PublicDeckSummaryDTO) => {
+    if (!user) {
+      router.push("/auth/signin?callbackUrl=/decks/to-beat");
+      return;
+    }
+    setCompareCollapsed(false);
+    // The same deck's link again closes the panel.
+    setCompareDeck((current) => (current?.publicId === deck.publicId ? null : deck));
+  };
+
   const handleCopy = async (deck: PublicDeckSummaryDTO, language?: string) => {
     if (!user) {
       router.push("/auth/signin?callbackUrl=/decks/to-beat");
@@ -425,7 +442,7 @@ export default function DecksToBeatPage() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className={`max-w-7xl mx-auto px-4 py-8 ${panelDocked ? "lg:mr-96 lg:max-w-none" : ""}`}>
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center gap-3 mb-1">
@@ -579,7 +596,7 @@ export default function DecksToBeatPage() {
 
           {/* Grid */}
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className={`grid grid-cols-1 gap-6 ${panelDocked ? "xl:grid-cols-2 2xl:grid-cols-3" : "md:grid-cols-2 xl:grid-cols-3"}`}>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="bg-white dark:bg-gray-800 rounded-lg border border-gray-300 dark:border-gray-700 h-64 animate-pulse" />
               ))}
@@ -590,7 +607,7 @@ export default function DecksToBeatPage() {
               <p className="text-sm mt-1">Try a different month or format.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className={`grid grid-cols-1 gap-6 ${panelDocked ? "xl:grid-cols-2 2xl:grid-cols-3" : "md:grid-cols-2 xl:grid-cols-3"}`}>
               {decks.map((deck) => (
                 <CommunityDeckCard
                   key={deck.publicId}
@@ -598,6 +615,8 @@ export default function DecksToBeatPage() {
                   onCopy={handleCopy}
                   copying={copyingId === deck.publicId}
                   showUsername={false}
+                  onCompare={handleCompare}
+                  comparing={compareDeck?.publicId === deck.publicId}
                 />
               ))}
             </div>
@@ -631,6 +650,15 @@ export default function DecksToBeatPage() {
           )}
         </div>
       </div>
+
+      {compareDeck && user && (
+        <DeckOwnershipPanel
+          deck={compareDeck}
+          collapsed={compareCollapsed}
+          onCollapsedChange={setCompareCollapsed}
+          onClose={() => setCompareDeck(null)}
+        />
+      )}
     </div>
   );
 }

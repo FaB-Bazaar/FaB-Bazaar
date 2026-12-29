@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Copy, Calendar, User, BookOpen, ChevronDown, ChevronUp, Swords, Trophy } from "lucide-react";
+import { Copy, Calendar, User, BookOpen, ChevronDown, ChevronUp, Swords, Trophy, PackageCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PublicDeckSummaryDTO } from "@/lib/services/contracts/IDeckService";
 import { displayUsername, profileHref } from "@/lib/utils/display-username";
@@ -33,6 +33,10 @@ interface CommunityDeckCardProps {
   onCopy: (deck: PublicDeckSummaryDTO, language?: string) => void;
   copying?: boolean;
   showUsername?: boolean;
+  /** Shows a "Do I own this?" link that hands the deck to the caller (Decks to Beat opens its side panel). */
+  onCompare?: (deck: PublicDeckSummaryDTO) => void;
+  /** This deck is the one currently open in the caller's comparison panel. */
+  comparing?: boolean;
 }
 
 const formatColors: Record<string, string> = {
@@ -72,7 +76,7 @@ function timeAgo(date: Date | string | undefined): string {
   return `${Math.floor(diffDays / 365)}y ago`;
 }
 
-export default function CommunityDeckCard({ deck, onCopy, copying, showUsername = true }: CommunityDeckCardProps) {
+export default function CommunityDeckCard({ deck, onCopy, copying, showUsername = true, onCompare, comparing }: CommunityDeckCardProps) {
   const [articlesExpanded, setArticlesExpanded] = useState(false);
   const creatorName = deck.creatorDisplayUsername || deck.creatorUsername || 'Unknown';
   const totalCards = deck.totalCards || 0;
@@ -173,6 +177,20 @@ export default function CommunityDeckCard({ deck, onCopy, copying, showUsername 
               </div>
             )}
           </div>
+          {onCompare && (
+            <button
+              type="button"
+              onClick={() => onCompare(deck)}
+              aria-pressed={!!comparing}
+              className={cn(
+                "mt-3 inline-flex items-center gap-1.5 rounded text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400",
+                comparing ? "text-blue-700 dark:text-blue-300 underline" : "text-blue-600 dark:text-blue-400"
+              )}
+            >
+              <PackageCheck className="h-4 w-4" aria-hidden="true" />
+              Do I own this?
+            </button>
+          )}
         </div>
 
         {/* Footer */}
