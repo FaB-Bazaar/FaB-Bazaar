@@ -46,7 +46,9 @@ function sortedKeys<T extends object>(obj: T): T {
 //        Commoner) outside a nightly run
 //   v15 — the silver_age filter takes spoiler-season cards that would be
 //        Silver Age legal (young OBK heroes before release)
-const SEARCH_CACHE_VERSION = 'v15';
+//   v16 — migration 0147 made the six common IAR Runechant auras Silver Age
+//        and Commoner legal outside a nightly run
+const SEARCH_CACHE_VERSION = 'v16';
 
 function buildSearchCacheKey(filters: PrintingsSearchFilters, options: PrintingsSearchOptions): string {
   const hash = createHash('sha256')
