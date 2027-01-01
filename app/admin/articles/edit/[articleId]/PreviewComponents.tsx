@@ -3,6 +3,8 @@
 
 import React from 'react';
 import { Lightbulb, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
+import CardImageView from '@/components/heroes/CardImageView';
+import { cardRowStyle } from '@/lib/articles/card-row';
 
 // These are client-safe preview versions of your hero components
 // They match the actual component structure and appearance
@@ -101,20 +103,62 @@ export const PreviewCardCarousel = ({ children, ...props }: any) => (
   </div>
 );
 
-export const PreviewCardRow = ({ children, ...props }: any) => (
-  <div className="not-prose my-8 flex gap-4 overflow-x-auto">
-    {children || (
-      // Show placeholder cards if no children
-      <>
-        {[1, 2, 3, 4, 5].map(i => (
-          <div key={i} className="flex-none w-32 aspect-[63/88] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-700 rounded-lg border flex items-center justify-center">
-            <span className="text-xs text-gray-500">Card {i}</span>
-          </div>
-        ))}
-      </>
-    )}
-  </div>
-);
+export const PreviewCardRow = ({ children, size, className }: any) => {
+  const style = cardRowStyle(size);
+  return (
+    <div className={`not-prose flex flex-wrap justify-center gap-4 ${style ? 'my-6' : 'my-8'} ${className || ''}`} style={style}>
+      {children || (
+        // Show placeholder cards if no children
+        <>
+          {[1, 2, 3, 4, 5].map(i => (
+            <div key={i} className="flex-none w-32 aspect-[63/88] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-700 rounded-lg border flex items-center justify-center">
+              <span className="text-xs text-gray-500">Card {i}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+};
+
+// Module-level cache so retyping in the editor doesn't refetch every image.
+const previewImageCache = new Map<string, { image_url?: string; name?: string; display_name?: string }>();
+
+/** Editor preview of `<CardImage>`: the same view as the article page, looked up in the browser. */
+export const PreviewCardImage = ({ printingId, name, size }: any) => {
+  const [card, setCard] = React.useState(() => previewImageCache.get(printingId) ?? null);
+
+  React.useEffect(() => {
+    if (!printingId) return;
+    const cached = previewImageCache.get(printingId);
+    if (cached) {
+      setCard(cached);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/printings/search?printingIds=${encodeURIComponent(printingId)}&show=all&limit=1`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(json => {
+        const found = json?.data?.printings?.[0];
+        if (!found) return;
+        previewImageCache.set(printingId, found);
+        if (!cancelled) setCard(found);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [printingId]);
+
+  return (
+    <CardImageView
+      printingId={printingId}
+      imageUrl={card?.image_url}
+      name={card?.display_name || card?.name || name}
+      size={size}
+    />
+  );
+};
 
 export const PreviewCallout = ({ title, text, linkHref, linkText, children, ...props }: any) => (
   <div className="not-prose my-8 flex flex-col sm:flex-row items-center justify-between gap-6 rounded-lg border bg-slate-50 p-6 dark:border-slate-700 dark:bg-slate-800/50">

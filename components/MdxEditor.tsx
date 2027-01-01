@@ -3,9 +3,10 @@
 import React, { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Search, Info } from 'lucide-react';
+import { Search, Info, Images, Plus, X } from 'lucide-react';
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
 import { Card, CardContent } from '@/components/ui/card';
+import { CARD_ROW_SIZES, DEFAULT_CARD_ROW_SIZE, buildCardRowMdx, type CardRowSize } from '@/lib/articles/card-row';
 
 interface MdxEditorProps {
   value: string;
@@ -16,6 +17,10 @@ interface MdxEditorProps {
 export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [insertedCards, setInsertedCards] = useState<any[]>([]);
+  // Card row: the author picks several cards and a size, then inserts them as one row of images.
+  const [isRowMode, setIsRowMode] = useState(false);
+  const [rowCards, setRowCards] = useState<Array<{ printingId: string; name: string; imageUrl?: string }>>([]);
+  const [rowSize, setRowSize] = useState<CardRowSize>(DEFAULT_CARD_ROW_SIZE);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Map codes to display names for preview
@@ -83,6 +88,12 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
       return;
     }
 
+    if (isRowMode) {
+      setRowCards(prev => [...prev, { printingId, name: cardName, imageUrl: printing.image_url }]);
+      setIsSearchOpen(false);
+      return;
+    }
+
     // Add the selected card to the list
     const newCardEntry = {
       card,
@@ -121,20 +132,103 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
     }
   };
 
+  const closeRowMode = () => {
+    setIsRowMode(false);
+    setRowCards([]);
+  };
+
+  const insertCardRow = () => {
+    const mdx = buildCardRowMdx(rowCards, rowSize);
+    // A blank line on each side: MDX only reads a component as a block when it stands alone.
+    if (mdx) insertTextAtCursor(`\n\n${mdx}\n\n`);
+    closeRowMode();
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <h4 className="text-sm font-medium text-muted-foreground">Content Editor</h4>
-        <Button 
-          type="button" 
-          variant="outline" 
-          size="sm"
-          onClick={() => setIsSearchOpen(true)}
-        >
-          <Search className="h-4 w-4 mr-2" />
-          Insert Card Component
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsRowMode(true)}
+            disabled={isRowMode}
+          >
+            <Images className="h-4 w-4 mr-2" />
+            Insert Card Row
+          </Button>
+          <Button 
+            type="button" 
+            variant="outline" 
+            size="sm"
+            onClick={() => setIsSearchOpen(true)}
+          >
+            <Search className="h-4 w-4 mr-2" />
+            Insert Card Component
+          </Button>
+        </div>
       </div>
+
+      {isRowMode && (
+        <Card data-testid="card-row-builder">
+          <CardContent className="p-3 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Pick the cards in the order they should appear, choose a size, then insert the row where your cursor is.
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+              {rowCards.map((card, index) => (
+                <div key={`${card.printingId}-${index}`} className="relative w-16">
+                  {card.imageUrl ? (
+                    <img src={card.imageUrl} alt={card.name} title={card.name} className="w-16 rounded border" />
+                  ) : (
+                    <div className="w-16 aspect-[63/88] rounded border bg-muted p-1 text-[10px]">{card.name}</div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${card.name}`}
+                    onClick={() => setRowCards(prev => prev.filter((_, i) => i !== index))}
+                    className="absolute -top-2 -right-2 rounded-full border bg-background p-0.5 text-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsSearchOpen(true)}>
+                <Plus className="h-4 w-4 mr-1" />
+                Add card
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1" role="group" aria-label="Image size">
+                <span className="text-sm text-muted-foreground mr-1">Size</span>
+                {(Object.keys(CARD_ROW_SIZES) as CardRowSize[]).map(size => (
+                  <Button
+                    key={size}
+                    type="button"
+                    size="sm"
+                    variant={rowSize === size ? 'default' : 'outline'}
+                    aria-pressed={rowSize === size}
+                    onClick={() => setRowSize(size)}
+                    className="capitalize"
+                  >
+                    {size}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={closeRowMode}>
+                  Cancel
+                </Button>
+                <Button type="button" size="sm" onClick={insertCardRow} disabled={rowCards.length === 0}>
+                  Insert row ({rowCards.length})
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Show list of inserted cards */}
       {insertedCards.length > 0 && (
@@ -195,7 +289,7 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
         onChange={(e) => onChange(e.target.value)}
         rows={rows}
         className="font-mono text-sm"
-        placeholder="Write your Markdown/MDX content here...&#10;&#10;Examples:&#10;- **<InlineCard printingId=&quot;abc123&quot;>Card Name</InlineCard>**&#10;- Regular markdown content&#10;- ## Headings and **bold text**"
+        placeholder="Write your Markdown/MDX content here...&#10;&#10;Examples:&#10;- **<InlineCard printingId=&quot;abc123&quot;>Card Name</InlineCard>**&#10;- <CardRow size=&quot;small&quot;> with <CardImage printingId=&quot;abc123&quot; /> inside (Insert Card Row)&#10;- Regular markdown content&#10;- ## Headings and **bold text**"
       />
       
       <CardSearchDialog

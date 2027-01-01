@@ -24,6 +24,7 @@ import InlineCard from '@/components/heroes/InlineCard';
 import CardGrid from '@/components/heroes/CardGrid'; 
 import CardCarousel from '@/components/heroes/CardCarousel'; 
 import CardRow from '@/components/heroes/CardRow'; 
+import CardImage from '@/components/heroes/CardImage';
 import Callout from '@/components/heroes/Callout';
 import OpportunityCard from '@/components/heroes/OpportunityCard';
 import SpotlightCard from '@/components/heroes/SpotlightCard';
@@ -44,7 +45,7 @@ import { ArticleAd } from "@/components/ads/article-ad";
 import { ShareButton } from "@/components/shared/ShareButton";
 
 const components = {
-  HeroCard, InlineCard, CardGrid, CardCarousel, CardRow, Callout,
+  HeroCard, InlineCard, CardGrid, CardCarousel, CardRow, CardImage, Callout,
   ResourceLinks, FeaturedVideo, CreatorSpotlight, SpotlightHeader,
   SpotlightLinks, SpotlightLink, ClientHeroCard, InteractiveCardWrapper,
 };

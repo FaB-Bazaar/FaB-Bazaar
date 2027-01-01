@@ -86,6 +86,18 @@ export const articleFormattingResource = {
         }
       },
 
+      // CARD IMAGE ROW (inside a text section)
+      cardRowSyntax: {
+        description: 'A centred row of plain card images inside a text section. Each image links to its card page. Use it to show a few cards side by side without a carousel.',
+        format: '<CardRow size="small">\n  <CardImage printingId="PRINTING_ID" name="Card Name" />\n  <CardImage printingId="PRINTING_ID" name="Card Name" />\n</CardRow>',
+        rules: [
+          'size is small, medium or large and sets the width of every image in the row',
+          'printingId is required; name is optional (alt text, and a readable label for the author)',
+          'Leave a blank line before and after the block',
+          'Never hand-write <img> tags with image URLs — CardImage looks the image up from the printing'
+        ]
+      },
+
       // SECTION TYPES
       sectionTypes: {
         description: 'Available section types for article structure',
@@ -301,6 +313,7 @@ export const articleFormattingResource = {
         'Bold card names when using InlineCard syntax: **<InlineCard>...</InlineCard>**',
         'Include pitch color in card name when applicable: (Red), (Yellow), (Blue)',
         'Use card-carousel sections for visual card showcases',
+        'Use <CardRow size="small"> with <CardImage printingId="..." /> inside a text section to show a few card images side by side',
         'Use buylist-block for "what should I buy" content — never card-carousel, which hides cards behind a swipe',
         'Use text sections with InlineCard for narrative card references',
         'Preview updates with mode: "preview" before confirming',
