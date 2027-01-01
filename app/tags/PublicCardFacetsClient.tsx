@@ -16,6 +16,8 @@ import { SimilarCards } from './SimilarCards'
 import { WorksWith } from './WorksWith'
 import { SaveCardGroup } from './SaveCardGroup'
 import { uiStateToParams } from '@/lib/search/opt-url-state'
+import { trailPatch } from '@/lib/tags/supersets'
+import { TagsStartHere } from './TagsStartHere'
 
 type Dim = 'mechanical' | 'strategic' | 'synergy'
 interface TagDef extends FacetDef { dim: Dim; draft: boolean; cardCount: number }
@@ -228,10 +230,7 @@ export function PublicCardFacetsClient({ isSignedIn, canWriteCombos = false }: {
         {/* ── Right grid (dense — click a card for full text + voting) ── */}
         <div className="flex-1 min-w-0">
           {!hasAnyFilter ? (
-            <p className="text-gray-600 dark:text-gray-300 mt-2">
-              Select tags on the left — or narrow with the filters above (class, set, pitch, …) to find
-              a niche worth tagging.
-            </p>
+            <TagsStartHere defs={defs} onOpen={(trailQuery) => patch(trailPatch(trailQuery))} />
           ) : loading ? (
             <p className="text-gray-600 dark:text-gray-300 mt-2 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Searching…</p>
           ) : cards.length === 0 ? (
