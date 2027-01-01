@@ -2091,3 +2091,104 @@ export const tcgGroupSets = pgTable('tcg_group_sets', {
   pk: primaryKey({ columns: [table.groupId, table.setCode] }),
   setCodeIdx: index('idx_tcg_group_sets_set_code').on(table.setCode),
 }));
+
+// The combo library (migration 0148): one turn of a recorded game, saved once
+// so articles and card pages can share it. Rules: lib/combos/combo-rules.ts.
+export const combos = pgTable('combos', {
+  id: text('id').primaryKey(),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  heroId: text('hero_id'),
+  opponentHeroId: text('opponent_hero_id'),
+  snapshot: jsonb('snapshot').notNull(),
+  captions: jsonb('captions').default([]).notNull(),
+  printings: jsonb('printings'),
+  stepCards: jsonb('step_cards'),
+  sourceResultId: text('source_result_id'),
+  sourceTurn: integer('source_turn'),
+  // The synergy this turn is an example of (migration 0150). No FK here: synergies is declared below.
+  synergyId: text('synergy_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  heroIdx: index('idx_combos_hero').on(table.heroId),
+  authorIdx: index('idx_combos_author').on(table.authorId),
+}));
+
+// Cards a combo is filed under. is_key = the few cards the combo is about.
+export const comboCards = pgTable('combo_cards', {
+  comboId: text('combo_id').notNull().references(() => combos.id, { onDelete: 'cascade' }),
+  cardUniqueId: text('card_unique_id').notNull().references(() => cards.cardUniqueId, { onDelete: 'cascade' }),
+  isKey: boolean('is_key').default(false).notNull(),
+  position: integer('position').default(0).notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.comboId, table.cardUniqueId] }),
+  cardIdx: index('idx_combo_cards_card').on(table.cardUniqueId),
+}));
+
+// Card groups (migration 0149): a named set of cards defined by a /tags search.
+// Rules: lib/card-groups/group-rules.ts.
+export const cardGroups = pgTable('card_groups', {
+  id: text('id').primaryKey(),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  query: text('query').notNull(),
+  membersRefreshedAt: timestamp('members_refreshed_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  authorIdx: index('idx_card_groups_author').on(table.authorId),
+}));
+
+// The cards a group's search matched when it was last run.
+export const cardGroupMembers = pgTable('card_group_members', {
+  groupId: text('group_id').notNull().references(() => cardGroups.id, { onDelete: 'cascade' }),
+  cardUniqueId: text('card_unique_id').notNull().references(() => cards.cardUniqueId, { onDelete: 'cascade' }),
+  position: integer('position').default(0).notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.groupId, table.cardUniqueId] }),
+  cardIdx: index('idx_card_group_members_card').on(table.cardUniqueId),
+}));
+
+// Hand edits to one card inside a card group (migration 0150): left out of
+// the group, and/or rated. Survives the group's search being re-run.
+export const cardGroupOverrides = pgTable('card_group_overrides', {
+  groupId: text('group_id').notNull().references(() => cardGroups.id, { onDelete: 'cascade' }),
+  cardUniqueId: text('card_unique_id').notNull().references(() => cards.cardUniqueId, { onDelete: 'cascade' }),
+  excluded: boolean('excluded').default(false).notNull(),
+  rating: text('rating'),
+  note: text('note'),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.groupId, table.cardUniqueId] }),
+}));
+
+// Synergies (migration 0150): a key card, what it works with, and why.
+export const synergies = pgTable('synergies', {
+  id: text('id').primaryKey(),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+  // Exactly one of the two keys is set (check constraint synergies_one_key).
+  keyCardUniqueId: text('key_card_unique_id').references(() => cards.cardUniqueId, { onDelete: 'cascade' }),
+  keyGroupId: text('key_group_id').references(() => cardGroups.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  reason: text('reason'),
+  requirement: text('requirement'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  keyCardIdx: index('idx_synergies_key_card').on(table.keyCardUniqueId),
+}));
+
+// What a synergy's key card works with: one card OR one card group per row.
+export const synergyIngredients = pgTable('synergy_ingredients', {
+  id: text('id').primaryKey(),
+  synergyId: text('synergy_id').notNull().references(() => synergies.id, { onDelete: 'cascade' }),
+  cardUniqueId: text('card_unique_id').references(() => cards.cardUniqueId, { onDelete: 'cascade' }),
+  groupId: text('group_id').references(() => cardGroups.id, { onDelete: 'cascade' }),
+  rating: text('rating').default('fine').notNull(),
+  reason: text('reason'),
+  position: integer('position').default(0).notNull(),
+}, (table) => ({
+  synergyIdx: index('idx_synergy_ingredients_synergy').on(table.synergyId),
+}));

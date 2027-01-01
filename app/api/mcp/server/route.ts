@@ -45,6 +45,7 @@ import { removeCardTagTool } from '../tool/facets/removeCardTag';
 
 // Import banned-cards registry tools (superadmin only)
 import { manageCardRestrictionTool } from '../tool/bannedCards/manageCardRestriction';
+import { manageComboTool } from '../tool/combos/manageCombo';
 import { listCardRestrictionsTool } from '../tool/bannedCards/listCardRestrictions';
 
 // Import event tools (superadmin only)
@@ -446,6 +447,12 @@ async function handleMcpPost(req: Request) {
         // Banned-cards registry tools are superadmin-only (the API enforces the
         // role too — this just hides them from non-admins in tools/list).
         const adminTools = isSuperAdmin ? [
+          {
+            // The combo library: players use the website, admins may also use this.
+            name: manageComboTool.name,
+            description: manageComboTool.description,
+            inputSchema: manageComboTool.parameters,
+          },
           {
             name: manageCardRestrictionTool.name,
             description: manageCardRestrictionTool.description,
@@ -2061,12 +2068,13 @@ The new tool provides the same functionality with better guidance for proper wor
         }
 
         // BANNED-CARDS REGISTRY TOOLS (superadmin — the API enforces the role)
-        if (toolName === 'manage_card_restriction' || toolName === 'list_card_restrictions' || toolName === 'create_event' || toolName === 'create_store' || toolName === 'list_stores' || toolName === 'get_store' || toolName === 'get_market_feed' || toolName === 'submit_market_feed') {
+        if (toolName === 'manage_combo' || toolName === 'manage_card_restriction' || toolName === 'list_card_restrictions' || toolName === 'create_event' || toolName === 'create_store' || toolName === 'list_stores' || toolName === 'get_store' || toolName === 'get_market_feed' || toolName === 'submit_market_feed') {
           if (DEBUG_MCP) console.log(`🚫 Executing location/admin tool: ${toolName}`);
           try {
             const tokenToPass = bearerToken;
             const userWithToken = { ...authenticatedUser, mcpToken: tokenToPass };
             const toolMap: Record<string, any> = {
+              manage_combo: manageComboTool,
               manage_card_restriction: manageCardRestrictionTool,
               list_card_restrictions: listCardRestrictionsTool,
               create_event: createEventTool,

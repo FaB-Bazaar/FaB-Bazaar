@@ -11,6 +11,11 @@ import { useToast } from '@/hooks/use-toast'
 import { buildFilterFacets, Popover, ActiveChip, MatchModeToggle, type FacetDef } from '@/components/search/card-filter-facets'
 import { optStateToChips } from '@/lib/search/opt-state-describe'
 import { RulesText } from '@/components/cards/RulesText'
+import { CardCombos } from './CardCombos'
+import { SimilarCards } from './SimilarCards'
+import { WorksWith } from './WorksWith'
+import { SaveCardGroup } from './SaveCardGroup'
+import { uiStateToParams } from '@/lib/search/opt-url-state'
 
 type Dim = 'mechanical' | 'strategic' | 'synergy'
 interface TagDef extends FacetDef { dim: Dim; draft: boolean; cardCount: number }
@@ -28,7 +33,11 @@ const DIM_LABEL: Record<Dim, string> = {
 const VOTE_THRESHOLD = 2
 const SIGN_IN_HREF = '/auth/login?callbackUrl=%2Ftags'
 
-export function PublicCardFacetsClient({ isSignedIn }: { isSignedIn: boolean }) {
+export function PublicCardFacetsClient({ isSignedIn, canWriteCombos = false }: {
+  isSignedIn: boolean
+  /** May add card groups, synergies and combos (COMBO_WRITE_ROLLOUT; the API enforces it). */
+  canWriteCombos?: boolean
+}) {
   const { toast } = useToast()
 
   // ── Full /opt search state: every filter, URL-shareable, shorthand queries.
@@ -102,7 +111,45 @@ export function PublicCardFacetsClient({ isSignedIn }: { isSignedIn: boolean }) 
     setSummaries((prev) => { const next = { ...prev }; delete next[cardUniqueId]; return next })
   }, [])
 
+  // ── per-tile combo counts (the combo library, /combos): same batching ──
+  const [comboCounts, setComboCounts] = useState<Record<string, number>>({})
+  const comboFetchingRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const missing = cards
+      .map((c) => c.card_unique_id as string)
+      .filter((id) => comboCounts[id] === undefined && !comboFetchingRef.current.has(id))
+      .slice(0, 100)
+    if (!missing.length) return
+    missing.forEach((id) => comboFetchingRef.current.add(id))
+    fetch(`/api/combos/counts?cardUniqueIds=${missing.join(',')}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        setComboCounts((prev) => {
+          const next = { ...prev }
+          // Cards absent from the response are in no combo — cache 0 so we don't refetch.
+          for (const id of missing) next[id] = (j?.success && j.data[id]) || 0
+          return next
+        })
+      })
+      .catch(() => { missing.forEach((id) => comboFetchingRef.current.delete(id)) })
+  }, [cards, comboCounts])
+
   const [editCard, setEditCard] = useState<any | null>(null)
+
+  // A "similar card" is opened by its printing: fetch the row the panel needs.
+  const openCardByPrinting = useCallback(async (printingId: string) => {
+    try {
+      const res = await fetch(`/api/printings/search?printingIds=${encodeURIComponent(printingId)}&show=all&limit=1`)
+      const row = res.ok ? (await res.json())?.data?.printings?.[0] : null
+      if (row) setEditCard(row)
+      else toast({ title: 'That card could not be opened', variant: 'destructive' })
+    } catch {
+      toast({ title: 'That card could not be opened', variant: 'destructive' })
+    }
+  }, [toast])
+
+  // The filters on screen as the page's own URL query: what a card group stores.
+  const groupQuery = useMemo(() => uiStateToParams(state).toString(), [state])
 
   return (
     <div className="space-y-4">
@@ -133,6 +180,13 @@ export function PublicCardFacetsClient({ isSignedIn }: { isSignedIn: boolean }) 
             </Popover>
           ))}
         </div>
+        {canWriteCombos && hasAnyFilter && !loading && total > 0 && (
+          <SaveCardGroup
+            query={groupQuery}
+            total={total}
+            onSaved={(name, count) => toast({ title: `Saved "${name}"`, description: `${count} cards now list each other as similar cards.` })}
+          />
+        )}
         {activeChips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs uppercase tracking-wider text-gray-600 dark:text-gray-400 font-semibold mr-0.5">Active</span>
@@ -205,6 +259,11 @@ export function PublicCardFacetsClient({ isSignedIn }: { isSignedIn: boolean }) 
                     </div>
                     <p className="text-[11px] leading-tight mt-1 text-gray-700 dark:text-gray-300 truncate">{card.name}</p>
                     <TileBadges tags={summaries[card.card_unique_id]} labelFor={labelFor} />
+                    {comboCounts[card.card_unique_id] > 0 && (
+                      <span className="mt-0.5 self-start inline-flex items-center px-1 py-px rounded border text-[9px] leading-tight bg-orange-50 dark:bg-orange-950/60 border-orange-300 dark:border-orange-800 text-orange-800 dark:text-orange-200">
+                        {comboCounts[card.card_unique_id]} {comboCounts[card.card_unique_id] === 1 ? 'combo' : 'combos'}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -216,12 +275,15 @@ export function PublicCardFacetsClient({ isSignedIn }: { isSignedIn: boolean }) 
 
       {editCard && (
         <CardVoteEditor
+          key={editCard.card_unique_id}
           card={editCard}
           defs={defs}
           isSignedIn={isSignedIn}
+          canWriteCombos={canWriteCombos}
           summary={summaries[editCard.card_unique_id]}
           onClose={() => setEditCard(null)}
           onChanged={() => invalidateSummary(editCard.card_unique_id)}
+          onOpenCard={openCardByPrinting}
           toast={toast}
         />
       )}
@@ -414,9 +476,9 @@ function SuggestTagForm({ defs, toast }: { defs: TagDef[]; toast: ReturnType<typ
 }
 
 // ── Per-card editor (modal): full card text + voting ─────────────────────────
-function CardVoteEditor({ card, defs, isSignedIn, summary, onClose, onChanged, toast }: {
-  card: any; defs: TagDef[]; isSignedIn: boolean; summary?: SummaryTag[]
-  onClose: () => void; onChanged: () => void
+function CardVoteEditor({ card, defs, isSignedIn, canWriteCombos, summary, onClose, onChanged, onOpenCard, toast }: {
+  card: any; defs: TagDef[]; isSignedIn: boolean; canWriteCombos: boolean; summary?: SummaryTag[]
+  onClose: () => void; onChanged: () => void; onOpenCard: (printingId: string) => void
   toast: ReturnType<typeof useToast>['toast']
 }) {
   // Curator-assigned tags are live with zero community votes — they only exist
@@ -539,6 +601,10 @@ function CardVoteEditor({ card, defs, isSignedIn, summary, onClose, onChanged, t
             </p>
           </div>
         </div>
+
+        <WorksWith cardUniqueId={card.card_unique_id} cardName={card.name} canWrite={canWriteCombos} onOpenCard={onOpenCard} />
+        <SimilarCards cardUniqueId={card.card_unique_id} cardName={card.name} canWrite={canWriteCombos} onOpenCard={onOpenCard} />
+        <CardCombos cardUniqueId={card.card_unique_id} cardName={card.name} isSignedIn={isSignedIn} canWrite={canWriteCombos} />
 
         {!isSignedIn && (
           <p className="mb-4 px-3 py-2 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-sm text-blue-800 dark:text-blue-200">

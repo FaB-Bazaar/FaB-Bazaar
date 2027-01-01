@@ -1,4 +1,6 @@
 import { auth } from '@/auth'
+import { userService } from '@/lib/services'
+import { canWriteCombos } from '@/lib/combos/combo-rules'
 import { PublicCardFacetsClient } from './PublicCardFacetsClient'
 
 export const dynamic = 'force-dynamic'
@@ -10,6 +12,12 @@ export const dynamic = 'force-dynamic'
 export default async function CardFacetsPage() {
   const session = await auth()
   const isSignedIn = Boolean(session?.user?.id)
+  // Adding card groups, synergies and combos follows COMBO_WRITE_ROLLOUT
+  // (admins only for now); the API enforces it, this only hides the buttons.
+  const isSuperAdmin = session?.user?.id
+    ? await userService.hasRole(session.user.id, 'isSuperAdmin').then((r) => r.success && r.data === true, () => false)
+    : false
+  const mayWrite = canWriteCombos(session?.user?.id ? { userId: session.user.id, isSuperAdmin } : null)
 
   return (
     <div className="max-w-[1500px] mx-auto p-4 md:p-6">
@@ -21,7 +29,7 @@ export default async function CardFacetsPage() {
         Filter by tag on the left, or click any card to vote on its tags. A tag goes live once
         two people vote for it{isSignedIn ? '.' : '. Sign in to vote or suggest tags.'}
       </p>
-      <PublicCardFacetsClient isSignedIn={isSignedIn} />
+      <PublicCardFacetsClient isSignedIn={isSignedIn} canWriteCombos={mayWrite} />
     </div>
   )
 }
