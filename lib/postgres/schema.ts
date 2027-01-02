@@ -2192,3 +2192,17 @@ export const synergyIngredients = pgTable('synergy_ingredients', {
 }, (table) => ({
   synergyIdx: index('idx_synergy_ingredients_synergy').on(table.synergyId),
 }));
+
+// A player's named ranking of heroes (migration 0151). `tiers` is
+// [{ label, color, heroes: [talishar hero id] }], top tier first.
+export const tierLists = pgTable('tier_lists', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  format: text('format').default('cc').notNull(),
+  tiers: jsonb('tiers').$type<Array<{ label: string; color: string; heroes: string[] }>>().default([]).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdx: index('idx_tier_lists_user').on(table.userId, table.createdAt),
+}));

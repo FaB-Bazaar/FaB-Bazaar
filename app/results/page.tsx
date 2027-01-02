@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import MatchupMatrix, { Segment, type MatrixHero } from "@/components/results/MatchupMatrix";
+import TierListCompare, { type TierListData } from "@/components/results/TierListCompare";
+import TierListEditor from "@/components/results/TierListEditor";
 import type { MatchupTally } from "@/lib/results/matchup-matrix";
 
 interface MatrixData {
@@ -30,6 +32,50 @@ export default function MyResultsPage() {
   const [days, setDays] = useState<number | null>(DEFAULT_DAYS);
   // The range the data on screen belongs to (the old matrix stays up while a new range loads).
   const [loadedDays, setLoadedDays] = useState<number | null | undefined>(undefined);
+  // Tier lists: one tab each, next to the player's own results.
+  const [lists, setLists] = useState<TierListData[]>([]);
+  const [listHeroes, setListHeroes] = useState<Record<string, MatrixHero>>({});
+  // "results" = the player's own results; otherwise a tier list id.
+  const [tab, setTab] = useState<string>("results");
+  // null = not editing; "new" = making a list; otherwise the id being changed.
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const loadLists = () =>
+    fetch("/api/tier-lists")
+      .then((res) => res.json())
+      .then((body) => {
+        if (!body.success) return;
+        setLists(body.data.lists);
+        setListHeroes(body.data.heroes);
+      })
+      .catch(() => { /* the results still show without the lists */ });
+
+  useEffect(() => {
+    if (!user) return;
+    // A link to one list (?list=<id>) opens on its tab.
+    const wanted = new URLSearchParams(window.location.search).get("list");
+    if (wanted) setTab(wanted);
+    loadLists();
+  }, [user]);
+
+  const chooseTab = (next: string) => {
+    setTab(next);
+    setEditing(null);
+    const url = new URL(window.location.href);
+    if (next === "results") url.searchParams.delete("list");
+    else url.searchParams.set("list", next);
+    window.history.replaceState(null, "", url);
+  };
+
+  const activeList = lists.find((l) => l.id === tab) ?? null;
+  const heroes = { ...listHeroes, ...(data?.heroes ?? {}) };
+
+  const deleteList = async (id: string) => {
+    const res = await fetch(`/api/tier-lists/${id}`, { method: "DELETE" });
+    if (!res.ok) { setError("Could not delete the list"); return; }
+    setLists((current) => current.filter((l) => l.id !== id));
+    chooseTab("results");
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -72,8 +118,42 @@ export default function MyResultsPage() {
               </Segment>
             ))}
           </div>
-          {!data ? (
+          <div className="mb-4 flex flex-wrap gap-2 border-b border-gray-300 pb-3 dark:border-gray-700" role="group" aria-label="My results or a tier list">
+            <Segment pressed={editing !== "new" && !activeList} onClick={() => chooseTab("results")}>My results</Segment>
+            {lists.map((l) => (
+              <Segment key={l.id} pressed={editing !== "new" && activeList?.id === l.id} onClick={() => chooseTab(l.id)}>
+                {l.name}
+              </Segment>
+            ))}
+            <Segment pressed={editing === "new"} onClick={() => setEditing("new")}>+ New tier list</Segment>
+          </div>
+          {editing !== null ? (
+            <TierListEditor
+              key={editing}
+              list={editing === "new" ? null : lists.find((l) => l.id === editing) ?? null}
+              onCancel={() => setEditing(null)}
+              onSaved={(saved) => {
+                setLists((current) =>
+                  current.some((l) => l.id === saved.id)
+                    ? current.map((l) => (l.id === saved.id ? saved : l))
+                    : [...current, saved]);
+                loadLists();
+                chooseTab(saved.id);
+              }}
+            />
+          ) : !data ? (
             <p className="text-base text-gray-700 dark:text-gray-300">Loading…</p>
+          ) : activeList ? (
+            <div aria-busy={loadedDays !== days}>
+              <TierListCompare
+                key={activeList.id}
+                list={activeList}
+                tallies={data.tallies}
+                heroes={heroes}
+                onEdit={() => setEditing(activeList.id)}
+                onDelete={() => deleteList(activeList.id)}
+              />
+            </div>
           ) : data.tallies.length === 0 && loadedDays ? (
             <p className="text-base text-gray-700 dark:text-gray-300">
               No games {RANGES.find((r) => r.days === loadedDays)?.inWords ?? "in this time range"}. Pick a longer

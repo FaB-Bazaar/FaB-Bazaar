@@ -4,18 +4,10 @@
 // grouping, format or sort needs no second request.
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
-import { gameResultsService, printingsService } from '@/lib/services';
-import { describeHero } from '@/lib/results/hero-display';
+import { gameResultsService } from '@/lib/services';
+import { describeHeroesForDisplay, type MatrixHero } from '../_heroes';
 
-export interface MatrixHero {
-  name: string;
-  portraitUrl: string | null;
-  /** The portrait is a whole card image (no stylized portrait) and needs cropping. */
-  isCardArt: boolean;
-  /** Lowercase class / talent names — the page filters opposing heroes by them. */
-  classes: string[];
-  talents: string[];
-}
+export type { MatrixHero };
 
 export async function GET(request: NextRequest) {
   try {
@@ -43,33 +35,7 @@ export async function GET(request: NextRequest) {
       heroIds.add(t.playerHero);
       heroIds.add(t.opponentHero);
     }
-    const described = [...heroIds].map(describeHero);
-
-    // Heroes without a stylized portrait show their card art instead.
-    const needCardArt = described.filter((h) => !h.portraitUrl && h.cardUniqueId);
-    const cardArt = new Map<string, string>();
-    if (needCardArt.length > 0) {
-      const summaries = await printingsService.getCardSummariesByUniqueIds(
-        needCardArt.map((h) => h.cardUniqueId!),
-      );
-      if (summaries.success) {
-        for (const s of summaries.data) {
-          if (s.representativeImageUrl) cardArt.set(s.cardUniqueId, s.representativeImageUrl);
-        }
-      }
-    }
-
-    const heroes: Record<string, MatrixHero> = {};
-    for (const h of described) {
-      const art = h.cardUniqueId ? cardArt.get(h.cardUniqueId) : undefined;
-      heroes[h.id] = {
-        name: h.name,
-        portraitUrl: h.portraitUrl ?? art ?? null,
-        isCardArt: !h.portraitUrl && !!art,
-        classes: h.classes,
-        talents: h.talents,
-      };
-    }
+    const heroes = await describeHeroesForDisplay(heroIds);
 
     return NextResponse.json({ success: true, data: { tallies: result.data, heroes } });
   } catch (error) {

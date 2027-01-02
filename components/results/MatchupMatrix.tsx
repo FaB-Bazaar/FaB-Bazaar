@@ -34,13 +34,13 @@ interface Props {
   heroes: Record<string, MatrixHero>;
 }
 
-const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
+export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400";
 
-function formatCount(n: number): string {
+export function formatCount(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : String(n);
 }
 
-function HeroAvatar({ hero, id }: { hero: MatrixHero | undefined; id: string }) {
+export function HeroAvatar({ hero, id }: { hero: MatrixHero | undefined; id: string }) {
   const name = hero?.name ?? id;
   return (
     <span

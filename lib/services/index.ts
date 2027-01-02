@@ -64,6 +64,7 @@ import { PostgresFeedOverridesService } from './postgres/feed-overrides/Postgres
 import { PostgresComboService } from './postgres/combo/PostgresComboService';
 import { PostgresCardGroupService } from './postgres/card-groups/PostgresCardGroupService';
 import { PostgresSynergyService } from './postgres/synergy/PostgresSynergyService';
+import { PostgresTierListService } from './postgres/tier-lists/PostgresTierListService';
 import { PostgresMarketFeedService } from './postgres/market-feed/PostgresMarketFeedService';
 import { PostgresFoilMaskService } from './postgres/foil-mask/PostgresFoilMaskService';
 import { PostgresIngestService } from './postgres/ingest/PostgresIngestService';
@@ -561,6 +562,7 @@ export const feedOverridesService = new PostgresFeedOverridesService();
 export const comboService = new PostgresComboService();
 export const cardGroupService = new PostgresCardGroupService();
 export const synergyService = new PostgresSynergyService(cardGroupService);
+export const tierListService = new PostgresTierListService();
 export const marketFeedService = new PostgresMarketFeedService();
 export const foilMaskService = new PostgresFoilMaskService();
 export const ingestService = new PostgresIngestService();
