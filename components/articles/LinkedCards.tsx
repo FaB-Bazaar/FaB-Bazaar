@@ -2,8 +2,8 @@
 
 // The card links in one text box, listed under it, so the writer can fix what
 // a link points at without editing the tag by hand: switch pitch (a bare
-// "Zipper Hit" could be any of three) or pick another printing. Renders
-// nothing while the text has no links.
+// "Zipper Hit" could be any of three), pick another printing, or remove a
+// link that should not be one. Renders nothing while the text has no links.
 
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -12,7 +12,7 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { sortPrintings } from '@/lib/fab-constants';
 import { getPrintingLabel } from '@/components/deck/editor/PrintingSelectorDialog';
-import { listInlineCardLinks, replaceInlineCardPrinting } from '@/lib/articles/inline-card-links';
+import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink } from '@/lib/articles/inline-card-links';
 
 interface PrintingInfo {
   printing_id: string;
@@ -153,6 +153,16 @@ export function LinkedCards({ value, onChange, className }: LinkedCardsProps) {
                   Change printing
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                aria-label={`Remove the link on ${link.label}`}
+                onClick={() => onChange(removeInlineCardLink(value, index))}
+              >
+                Remove link
+              </Button>
             </li>
           );
         })}

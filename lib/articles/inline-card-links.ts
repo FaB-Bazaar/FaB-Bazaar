@@ -23,3 +23,12 @@ export function replaceInlineCardPrinting(text: string, index: number, printingI
     return position === index ? whole.replace(`printingId="${current}"`, `printingId="${printingId}"`) : whole;
   });
 }
+
+/** Turn the link at that position back into the writer's plain words. */
+export function removeInlineCardLink(text: string, index: number): string {
+  let position = -1;
+  return text.replace(LINK, (whole, _id: string, label: string) => {
+    position++;
+    return position === index ? label : whole;
+  });
+}

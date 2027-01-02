@@ -195,15 +195,15 @@ export async function deleteArticle(
 }
 
 /**
- * "Have Volzar link the cards": sends the writer's text boxes and gets them
- * back, same order, with card names wrapped in <InlineCard>. Saves nothing.
- * Counts as one Volzar message.
+ * "Link the cards": sends the writer's text boxes and gets them back, same
+ * order, with the card names found in them wrapped in <InlineCard>. Saves
+ * nothing. Plain name matching against the card list — no AI.
  */
 export async function linkCardsInTexts(
   texts: string[]
 ): Promise<ApiResponse<{ texts: string[]; linked: number }>> {
   try {
-    const response = await fetch('/api/volzar/tag-cards', {
+    const response = await fetch('/api/user-articles/link-cards', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ texts }),

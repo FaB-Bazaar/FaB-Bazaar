@@ -3,7 +3,7 @@
  * them points at (the editor's "change pitch / change printing").
  */
 import { describe, it, expect } from 'vitest';
-import { listInlineCardLinks, replaceInlineCardPrinting } from './inline-card-links';
+import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink } from './inline-card-links';
 
 const text = 'A <InlineCard printingId="zip-red">Zipper Hit</InlineCard> then <InlineCard printingId="cnc">CnC</InlineCard>, and <InlineCard printingId="zip-red">Zipper Hit</InlineCard> again.';
 
@@ -36,5 +36,17 @@ describe('replaceInlineCardPrinting', () => {
   it('leaves the text alone for a position that is not there or an unsafe id', () => {
     expect(replaceInlineCardPrinting(text, 9, 'zip-blue')).toBe(text);
     expect(replaceInlineCardPrinting(text, 0, 'x"><script>')).toBe(text);
+  });
+});
+
+describe('removeInlineCardLink', () => {
+  it('turns the link at that position back into plain words', () => {
+    expect(removeInlineCardLink(text, 1)).toBe(
+      'A <InlineCard printingId="zip-red">Zipper Hit</InlineCard> then CnC, and <InlineCard printingId="zip-red">Zipper Hit</InlineCard> again.',
+    );
+  });
+
+  it('leaves the text alone for a position that is not there', () => {
+    expect(removeInlineCardLink(text, 9)).toBe(text);
   });
 });

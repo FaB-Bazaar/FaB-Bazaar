@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft, PenLine, Plus, X, Sparkles } from 'lucide-react';
+import { Loader2, ArrowLeft, PenLine, Plus, X, Link2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { articlesClient } from '@/lib/client';
 import { MdxEditor } from '@/components/MdxEditor';
@@ -108,8 +108,9 @@ export default function CreateArticlePage() {
   const roundNotes = template === 'tournament' ? matches.map((m) => m.notes ?? '') : [];
   const hasTextToLink = Boolean(content.trim()) || roundNotes.some((n) => n.trim());
 
-  // Volzar finds the card names in the writeup and the round notes and turns
-  // them into card links, in place. Nothing is saved.
+  // Finds the card names in the writeup and the round notes (matched against
+  // the card list — no AI) and turns them into card links, in place. Nothing
+  // is saved.
   const handleLinkCards = async () => {
     setLinking(true);
     try {
@@ -122,8 +123,8 @@ export default function CreateArticlePage() {
       }
       toast(
         result.data.linked > 0
-          ? { title: `Linked ${result.data.linked} card ${result.data.linked === 1 ? 'mention' : 'mentions'}`, description: 'Readers can hover them to see the card.' }
-          : { title: 'No cards to link', description: 'Volzar found no new card names in your text.' }
+          ? { title: `Linked ${result.data.linked} card ${result.data.linked === 1 ? 'name' : 'names'}`, description: 'Check the pitch and printing under each box.' }
+          : { title: 'No cards to link', description: 'No new card names found. Write a card\'s full name to link it.' }
       );
     } catch (error: any) {
       toast({ title: 'Could not link cards', description: error.message || 'Try again', variant: 'destructive' });
@@ -388,13 +389,13 @@ export default function CreateArticlePage() {
           {linking ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : (
-            <Sparkles className="h-4 w-4 mr-2" />
+            <Link2 className="h-4 w-4 mr-2" />
           )}
-          {linking ? 'Volzar is reading…' : 'Have Volzar link the cards'}
+          {linking ? 'Finding cards…' : 'Link the cards'}
         </Button>
         <p className="text-xs text-muted-foreground mt-1 text-center">
-          Turns card names in your writeup{template === 'tournament' ? ' and round notes' : ''} into card links.
-          Your wording stays as you wrote it. Counts as one Volzar message.
+          Finds card names in your writeup{template === 'tournament' ? ' and round notes' : ''} and turns them
+          into card links readers can hover. Your wording stays as you wrote it.
         </p>
       </div>
 

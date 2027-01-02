@@ -24,10 +24,10 @@ export type TranslateQuestionResult =
 
 const refuse = (status: number, error: string): TranslateQuestionResult => ({ success: false, status, error });
 
-export interface Completion { model: string; reply: string; usage: { prompt_tokens: number; completion_tokens: number } }
+interface Completion { model: string; reply: string; usage: { prompt_tokens: number; completion_tokens: number } }
 
 /** One completion, no tools: collect the text and the usage frame. */
-export async function complete(
+async function complete(
   llm: { model: string; reasoningEffort?: ReasoningEffort },
   system: string,
   question: string,
@@ -47,33 +47,6 @@ export async function complete(
 }
 
 /**
- * The limits every one-shot Volzar call sits behind: the per-user burst and
- * the daily quotas — identical policy to the chat route (superadmins exempt,
- * fails open on read errors). Null = go ahead.
- */
-export async function checkVolzarLimits(userId: string): Promise<{ success: false; status: number; error: string } | null> {
-  const limitResult = await rateLimit({ key: `volzar:${userId}`, limit: RATE_LIMIT.limit, window: RATE_LIMIT.windowMs });
-  if (!limitResult.success) return { success: false, status: 429, error: 'Rate limit exceeded' };
-
-  const access = await userService.getVolzarAccess(userId);
-  const isSuperAdmin = access.success && !!access.data?.isSuperAdmin;
-  if (!isSuperAdmin) {
-    const dailyLimit = dailyLimitFor(access.success ? access.data : undefined);
-    const [usedToday, usedGlobally] = await Promise.all([
-      llmUsageService.getTodayRequestCount(userId),
-      llmUsageService.getTodayGlobalRequestCount(),
-    ]);
-    if (usedToday.success && usedToday.data >= dailyLimit) {
-      return { success: false, status: 429, error: `Daily Volzar limit reached (${dailyLimit}/day) — resets at midnight UTC.` };
-    }
-    if (usedGlobally.success && usedGlobally.data >= globalDailyLimit()) {
-      return { success: false, status: 429, error: 'Volzar is at capacity today — try again after midnight UTC' };
-    }
-  }
-  return null;
-}
-
-/**
  * `userId` must already be authenticated by the caller; `question` trimmed.
  * `freeFirst` tries the free model before the paid one: cheaper, but slower.
  */
@@ -85,8 +58,26 @@ export async function translateQuestion(
   if (!process.env.OPENROUTER_API_KEY) return refuse(503, 'Volzar is not configured on this deployment');
   if (question.length > MAX_QUESTION_CHARS) return refuse(400, `Keep it under ${MAX_QUESTION_CHARS} characters`);
 
-  const refused = await checkVolzarLimits(userId);
-  if (refused) return refused;
+  const limitResult = await rateLimit({ key: `volzar:${userId}`, limit: RATE_LIMIT.limit, window: RATE_LIMIT.windowMs });
+  if (!limitResult.success) return refuse(429, 'Rate limit exceeded');
+
+  // Daily quotas — identical policy to the chat route (superadmins exempt,
+  // fails open on read errors).
+  const access = await userService.getVolzarAccess(userId);
+  const isSuperAdmin = access.success && !!access.data?.isSuperAdmin;
+  if (!isSuperAdmin) {
+    const dailyLimit = dailyLimitFor(access.success ? access.data : undefined);
+    const [usedToday, usedGlobally] = await Promise.all([
+      llmUsageService.getTodayRequestCount(userId),
+      llmUsageService.getTodayGlobalRequestCount(),
+    ]);
+    if (usedToday.success && usedToday.data >= dailyLimit) {
+      return refuse(429, `Daily Volzar limit reached (${dailyLimit}/day) — resets at midnight UTC.`);
+    }
+    if (usedGlobally.success && usedGlobally.data >= globalDailyLimit()) {
+      return refuse(429, 'Volzar is at capacity today — try again after midnight UTC');
+    }
+  }
 
   // Live curated facet tags (non-draft) — listed in the prompt and used to
   // validate what comes back. A failed read just means no tags this turn.
