@@ -64,7 +64,7 @@ describe('POST /api/user-articles/link-cards', () => {
     expect(json.data.texts).toEqual([
       'Kept <InlineCard printingId="cnc-en">command and conquer</InlineCard> vs Bravo, Showstopper.',
       '',
-      'A <InlineCard printingId="pummel-red">red Pummel</InlineCard>, then <InlineCard printingId="sink-red">Sink Below</InlineCard>.',
+      'A <InlineCard printingId="pummel-red">red Pummel</InlineCard>, then <InlineCard printingId="sink-red">Sink Below (red)</InlineCard>.',
     ]);
     expect(json.data.linked).toBe(3);
   });

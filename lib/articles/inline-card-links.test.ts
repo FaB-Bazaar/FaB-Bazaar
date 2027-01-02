@@ -3,7 +3,7 @@
  * them points at (the editor's "change pitch / change printing").
  */
 import { describe, it, expect } from 'vitest';
-import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink } from './inline-card-links';
+import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink, setInlineCardPitch, labelWithPitch } from './inline-card-links';
 
 const text = 'A <InlineCard printingId="zip-red">Zipper Hit</InlineCard> then <InlineCard printingId="cnc">CnC</InlineCard>, and <InlineCard printingId="zip-red">Zipper Hit</InlineCard> again.';
 
@@ -48,5 +48,35 @@ describe('removeInlineCardLink', () => {
 
   it('leaves the text alone for a position that is not there', () => {
     expect(removeInlineCardLink(text, 9)).toBe(text);
+  });
+});
+
+describe('labelWithPitch', () => {
+  it('adds the colour after the words', () => {
+    expect(labelWithPitch('zipper hit', 3)).toBe('zipper hit (blue)');
+  });
+
+  it('swaps a colour that is already there, wherever the writer put it', () => {
+    expect(labelWithPitch('zipper hit (red)', 3)).toBe('zipper hit (blue)');
+    expect(labelWithPitch('Zipper Hit (Red)', 2)).toBe('Zipper Hit (yellow)');
+    expect(labelWithPitch('red Pummel', 3)).toBe('blue Pummel');
+    expect(labelWithPitch('Red Pummel', 2)).toBe('Yellow Pummel');
+  });
+});
+
+describe('setInlineCardPitch', () => {
+  it('points that one link at the new printing and says the colour in its words', () => {
+    const result = setInlineCardPitch(text, 2, 'zip-blue', 3);
+
+    expect(listInlineCardLinks(result)).toEqual([
+      { printingId: 'zip-red', label: 'Zipper Hit' },
+      { printingId: 'cnc', label: 'CnC' },
+      { printingId: 'zip-blue', label: 'Zipper Hit (blue)' },
+    ]);
+  });
+
+  it('leaves the text alone for a position that is not there or an unsafe id', () => {
+    expect(setInlineCardPitch(text, 9, 'zip-blue', 3)).toBe(text);
+    expect(setInlineCardPitch(text, 0, 'x"><script>', 3)).toBe(text);
   });
 });

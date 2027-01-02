@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { sortPrintings } from '@/lib/fab-constants';
 import { getPrintingLabel } from '@/components/deck/editor/PrintingSelectorDialog';
 import { articlesClient } from '@/lib/client';
-import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink } from '@/lib/articles/inline-card-links';
+import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink, setInlineCardPitch } from '@/lib/articles/inline-card-links';
 
 interface PrintingInfo {
   printing_id: string;
@@ -175,7 +175,7 @@ export function LinkedCards({ value, onChange, className }: LinkedCardsProps) {
                         aria-checked={selected}
                         aria-label={PITCHES[option.pitch].name}
                         title={PITCHES[option.pitch].name}
-                        onClick={() => { if (!selected) onChange(replaceInlineCardPrinting(value, index, option.printingId)); }}
+                        onClick={() => { if (!selected) onChange(setInlineCardPitch(value, index, option.printingId, option.pitch)); }}
                         className={cn(
                           'flex h-7 w-7 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           selected ? 'border-foreground' : 'border-transparent opacity-50 hover:opacity-100',

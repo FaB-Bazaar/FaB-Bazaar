@@ -77,10 +77,10 @@ export async function POST(request: NextRequest) {
   const resolved = await printingsService.bulkResolveByName([...lookups.values()], { frontFaceOnly: true });
   if (!resolved.success) return NextResponse.json({ error: resolved.error }, { status: 500 });
 
-  const printings = new Map<string, string>();
+  const printings = new Map<string, { printingId: string; pitch?: number | null }>();
   for (const entry of resolved.data) {
     const pick = pickPrinting(entry.printings);
-    if (pick) printings.set(cardLinkKey(entry.name, entry.pitch), pick.printing_id);
+    if (pick) printings.set(cardLinkKey(entry.name, entry.pitch), { printingId: pick.printing_id, pitch: pick.pitch });
   }
 
   let linked = 0;

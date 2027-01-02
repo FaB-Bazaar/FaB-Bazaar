@@ -99,7 +99,7 @@ describe('findCardNames', () => {
     const text = '<InlineCard printingId="old">Sink Below</InlineCard> [Sink Below](https://x.test) `Sink Below` <CardImage printingId="Pummel" /> Sink Below';
 
     expect(findCardNames(text, index)).toEqual([
-      { start: text.length - 'Sink Below'.length, end: text.length, card: 'Sink Below', pitch: undefined },
+      { start: text.length - 'Sink Below'.length, end: text.length, card: 'Sink Below', pitch: undefined, severalPitches: true },
     ]);
   });
 });
@@ -117,6 +117,19 @@ describe('applyCardLinks', () => {
       text: 'A <InlineCard printingId="pummel-red">red Pummel</InlineCard>, then <InlineCard printingId="sink-red">sink below</InlineCard>.',
       count: 2,
     });
+  });
+
+  it('says the colour it picked when the card comes in several and the writer named none', () => {
+    const text = 'sink below, a red Pummel and Command and Conquer';
+    const picked = new Map([
+      [cardLinkKey('Sink Below', undefined), { printingId: 'sink-red', pitch: 1 }],
+      [cardLinkKey('Pummel', 1), { printingId: 'pummel-red', pitch: 1 }],
+      [cardLinkKey('Command and Conquer', undefined), { printingId: 'cnc', pitch: 1 }],
+    ]);
+
+    expect(applyCardLinks(text, findCardNames(text, index), picked).text).toBe(
+      '<InlineCard printingId="sink-red">sink below (red)</InlineCard>, a <InlineCard printingId="pummel-red">red Pummel</InlineCard> and <InlineCard printingId="cnc">Command and Conquer</InlineCard>',
+    );
   });
 
   it('leaves a match with no printing, or an unsafe id, as plain text', () => {

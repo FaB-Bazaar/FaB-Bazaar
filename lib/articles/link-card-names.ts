@@ -13,6 +13,8 @@
 //     Superstar" does not link the card Superstar);
 //   - a colour right before the name, or "(colour)" right after, is the pitch
 //     and becomes part of the link, when the card is printed in that colour.
+// When the writer names no colour for a card printed in several, the link
+// shows the lowest (red) and says so in its words — "sink below (red)".
 // Wrong links are cheap to undo (the editor lists every link with a Remove
 // button), so this leans towards finding the card.
 
@@ -36,8 +38,14 @@ export interface CardNameMatch {
   start: number;
   end: number;
   card: string;
-  pitch?: 1 | 2 | 3;
+  pitch?: 1 | 2 | 3; // the colour the writer named, if any
+  severalPitches?: boolean; // no colour named, and the card is printed in more than one
 }
+
+/** The printing picked for a match; `pitch` lets the link say which colour was picked. */
+export type PickedPrinting = string | { printingId: string; pitch?: number | null };
+
+const COLOUR_NAMES: Record<number, string> = { 1: 'red', 2: 'yellow', 3: 'blue' };
 
 export const MAX_LINK_TEXT_CHARS = 50_000; // all texts of one request together
 export const MAX_LINK_TEXTS = 40;
@@ -138,7 +146,9 @@ export function findCardNames(text: string, index: CardNameIndex): CardNameMatch
       if (!capitalised || (startsSentence(text, first.start) && !unmistakable && !bold)) continue;
     }
 
-    matches.push(pitch ? { start, end, card: hit.name, pitch } : { start, end, card: hit.name, pitch: undefined });
+    matches.push(pitch
+      ? { start, end, card: hit.name, pitch }
+      : { start, end, card: hit.name, pitch: undefined, ...(hit.pitches.size > 1 ? { severalPitches: true } : {}) });
     i += hit.words.length - 1;
   }
   return matches;
@@ -152,15 +162,20 @@ export function cardLinkKey(card: string, pitch: number | undefined): string {
 export function applyCardLinks(
   text: string,
   matches: CardNameMatch[],
-  printings: ReadonlyMap<string, string>,
+  printings: ReadonlyMap<string, PickedPrinting>,
 ): { text: string; count: number } {
   let out = '';
   let last = 0;
   let count = 0;
   for (const m of [...matches].sort((a, b) => a.start - b.start)) {
-    const printingId = printings.get(cardLinkKey(m.card, m.pitch));
+    const picked = printings.get(cardLinkKey(m.card, m.pitch));
+    const printingId = typeof picked === 'string' ? picked : picked?.printingId;
     if (!printingId || !SAFE_PRINTING_ID.test(printingId) || m.start < last) continue;
-    out += `${text.slice(last, m.start)}<InlineCard printingId="${printingId}">${text.slice(m.start, m.end)}</InlineCard>`;
+    // The writer named no colour and there are several: say which one the link shows,
+    // so a wrong guess is visible in the text (the editor's pitch dots change it).
+    const colour = m.severalPitches && typeof picked === 'object' ? COLOUR_NAMES[picked.pitch ?? 0] : undefined;
+    const words = text.slice(m.start, m.end) + (colour ? ` (${colour})` : '');
+    out += `${text.slice(last, m.start)}<InlineCard printingId="${printingId}">${words}</InlineCard>`;
     last = m.end;
     count++;
   }
