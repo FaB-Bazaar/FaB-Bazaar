@@ -13,6 +13,7 @@ import type { ArticleDTO } from '@/lib/services/contracts/IArticleService';
 
 // --- SECURITY: HTML SANITIZATION ---
 import { createSafeInnerHTML } from '@/lib/sanitize-html';
+import { ArticleEventInfo } from '@/components/articles/ArticleEventInfo';
 
 // --- CO-AUTHOR CREDITS ---
 import { contributorsToMetadataAuthors } from '@/lib/articles/contributors';
@@ -313,6 +314,9 @@ export default async function ArticlePage({ params }: { params: Promise<{ author
                     })}
                   />
                 );
+
+              case 'event-info':
+                return <ArticleEventInfo key={index} section={section} />;
 
               case 'byline':
                 return (

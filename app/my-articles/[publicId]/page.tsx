@@ -41,6 +41,7 @@ import { MatchReportSectionEditor } from '@/app/admin/articles/edit/[articleId]/
 import { DecklistBlockEditor } from '@/app/admin/articles/edit/[articleId]/DecklistBlockEditor';
 import { ComboTurnEditor } from '@/app/admin/articles/edit/[articleId]/ComboTurnEditor';
 import { BuylistBlockEditor } from '@/components/BuylistBlockEditor';
+import { EventInfoSectionEditor } from '@/components/articles/EventInfoFields';
 import { SpotlightCardSectionEditor } from '@/app/admin/articles/edit/[articleId]/SpotlightCardSectionEditor';
 
 // Preview components
@@ -51,6 +52,7 @@ import { HERO_INFO } from '@/lib/fab-constants';
 // User-allowed sections in logical order
 const USER_ALLOWED_SECTIONS = [
   { type: 'intro', label: 'Intro' },
+  { type: 'event-info', label: 'Event Details' },
   { type: 'byline', label: 'Byline' },
   { type: 'section-header', label: 'Section Header' },
   { type: 'text', label: 'Text / Markdown' },
@@ -435,6 +437,13 @@ export default function EditArticlePage() {
       case 'intro':
         return (
           <IntroSectionEditor
+            section={section}
+            onChange={(updates) => updateSection(index, updates)}
+          />
+        );
+      case 'event-info':
+        return (
+          <EventInfoSectionEditor
             section={section}
             onChange={(updates) => updateSection(index, updates)}
           />

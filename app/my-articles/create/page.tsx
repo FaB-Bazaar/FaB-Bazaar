@@ -28,6 +28,8 @@ import {
 import { matchReportHeroNames } from '@/lib/articles/match-report-heroes';
 import { LinkedCards } from '@/components/articles/LinkedCards';
 import { CardTextarea } from '@/components/articles/CardTextarea';
+import { EventInfoFields } from '@/components/articles/EventInfoFields';
+import { EMPTY_EVENT_INFO, cleanEventInfo, type EventInfo } from '@/lib/articles/event-info';
 
 const RESULT_BUTTONS: { value: MatchResult; label: string; active: string }[] = [
   { value: 'W', label: 'Win', active: 'border-green-600 bg-green-600 text-white' },
@@ -50,6 +52,7 @@ export default function CreateArticlePage() {
   const [template, setTemplate] = useState<ArticleTemplateKey>('blank');
   const [matches, setMatches] = useState<TemplateMatch[]>(() => resizeMatches([], DEFAULT_ROUNDS));
   const heroNames = useMemo(() => matchReportHeroNames(), []);
+  const [eventInfo, setEventInfo] = useState<EventInfo>(EMPTY_EVENT_INFO);
   const [saving, setSaving] = useState(false);
   const [restored, setRestored] = useState(false);
   const hydrated = useRef(false);
@@ -61,7 +64,10 @@ export default function CreateArticlePage() {
       if (raw) {
         const draft = JSON.parse(raw);
         const draftMatches: TemplateMatch[] | null = Array.isArray(draft.matches) ? draft.matches : null;
-        if (draft.title || draft.content || draftMatches?.some(matchHasInput)) {
+        const draftEvent = cleanEventInfo(draft.event);
+        const hasEvent = Object.values(draftEvent).some(Boolean);
+        if (draft.title || draft.content || draftMatches?.some(matchHasInput) || hasEvent) {
+          setEventInfo(draftEvent);
           setTitle(draft.title || '');
           setContent(draft.content || '');
           if (ARTICLE_TEMPLATES.some(t => t.key === draft.template)) {
@@ -86,15 +92,15 @@ export default function CreateArticlePage() {
   useEffect(() => {
     if (!hydrated.current) return;
     try {
-      if (title || content || matches.some(matchHasInput)) {
-        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, matches }));
+      if (title || content || matches.some(matchHasInput) || Object.values(eventInfo).some(Boolean)) {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, matches, event: eventInfo }));
       } else {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
       }
     } catch {
       // Storage full/unavailable — quick-write still works without recovery
     }
-  }, [title, content, template, matches]);
+  }, [title, content, template, matches, eventInfo]);
 
   const updateMatch = (index: number, updates: Partial<TemplateMatch>) => {
     setMatches((prev) => prev.map((m, i) => (i === index ? { ...m, ...updates } : m)));
@@ -115,7 +121,7 @@ export default function CreateArticlePage() {
 
     setSaving(true);
     try {
-      const { contentType, sections } = buildTemplateArticle(template, content, { matches });
+      const { contentType, sections } = buildTemplateArticle(template, content, { matches, event: eventInfo });
       const result = await articlesClient.createArticle({
         title: title.trim(),
         contentType,
@@ -228,6 +234,10 @@ export default function CreateArticlePage() {
               placeholder="e.g. Taking Enigma to a 5-1 finish at Road to Nationals"
             />
           </div>
+
+          {template === 'tournament' && (
+            <EventInfoFields value={eventInfo} onChange={(updates) => setEventInfo((prev) => ({ ...prev, ...updates }))} />
+          )}
 
           {template === 'tournament' && (
             <div>

@@ -6,6 +6,8 @@
 // "Add Section" dropdown creates — bare { type } except where an editor
 // expects a field to exist, e.g. card-carousel's cards array).
 
+import { cleanEventInfo, type EventInfo } from './event-info';
+
 export type ArticleTemplateKey = 'blank' | 'tournament' | 'hero-guide';
 
 export type MatchResult = 'W' | 'L' | 'D';
@@ -21,6 +23,7 @@ export interface TemplateMatch {
 export interface ArticleTemplateOptions {
   rounds?: number; // tournament only — event sizes vary
   matches?: TemplateMatch[]; // tournament only — when given, one report per entry (wins over `rounds`)
+  event?: Partial<EventInfo>; // tournament only — date, location, store
 }
 
 export interface ArticleTemplate {
@@ -100,6 +103,7 @@ export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
         : Array.from({ length: clampRounds(options?.rounds ?? DEFAULT_ROUNDS) }, () => ({ type: 'match-report' }));
       return [
         { type: 'intro' },
+        { type: 'event-info', ...cleanEventInfo(options?.event) },
         { type: 'text', content },
         { type: 'section-header', title: 'Deck Tech', level: '2' },
         { type: 'decklist-block' },

@@ -51,6 +51,7 @@ import { KeyTakeawaysSectionEditor } from './KeyTakeawaysSectionEditor';
 import { MatchReportSectionEditor } from './MatchReportSectionEditor';
 import { DecklistBlockEditor } from './DecklistBlockEditor';
 import { BuylistBlockEditor } from '@/components/BuylistBlockEditor';
+import { EventInfoSectionEditor } from '@/components/articles/EventInfoFields';
 
 // Import Card Search Dialog for cover image selection
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
@@ -600,6 +601,11 @@ export function ArticleEditForm({ initialData }: { initialData: any }) {
                   />
                 ) : section.type === 'intro' ? (
                   <IntroSectionEditor
+                    section={section}
+                    onChange={(updates) => handleSectionChange(index, updates)}
+                  />
+                ) : section.type === 'event-info' ? (
+                  <EventInfoSectionEditor
                     section={section}
                     onChange={(updates) => handleSectionChange(index, updates)}
                   />

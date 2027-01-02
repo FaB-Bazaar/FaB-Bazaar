@@ -45,6 +45,7 @@ describe('buildTemplateArticle', () => {
     expect(result.contentType).toBe('tournament');
     expect(result.sections.map(s => s.type)).toEqual([
       'intro',
+      'event-info',
       'text',
       'section-header',
       'decklist-block',
@@ -57,7 +58,7 @@ describe('buildTemplateArticle', () => {
       'section-header',
       'key-takeaways',
     ]);
-    expect(result.sections[1]).toMatchObject({ type: 'text', content: 'How the day went' });
+    expect(result.sections[2]).toMatchObject({ type: 'text', content: 'How the day went' });
 
     const headers = result.sections.filter(s => s.type === 'section-header');
     expect(headers.map(h => h.title)).toEqual(['Deck Tech', 'Match Breakdown', 'Closing Thoughts']);
@@ -128,6 +129,24 @@ describe('buildTemplateArticle', () => {
     const reports = result.sections.filter(s => s.type === 'match-report');
     expect(reports[0]).toMatchObject({ hero: 'Kano', summary: 'gg' });
     expect(reports[1]).toMatchObject({ round: 'Round 2', hero: '', result: '', record: '', summary: '' });
+  });
+
+  it('tournament: the event details filled in on the create page land in the event block', () => {
+    const result = buildTemplateArticle('tournament', '', {
+      event: { date: '2027-01-02', location: ' Atlanta, GA ', storeId: 'abc', storeName: 'Giga-Bites Cafe' },
+    });
+
+    expect(result.sections.find(s => s.type === 'event-info')).toEqual({
+      type: 'event-info', date: '2027-01-02', location: 'Atlanta, GA', storeId: 'abc', storeName: 'Giga-Bites Cafe',
+    });
+  });
+
+  it('tournament: the event block is there, blank, when nothing was filled in', () => {
+    const result = buildTemplateArticle('tournament', '');
+
+    expect(result.sections.find(s => s.type === 'event-info')).toEqual({
+      type: 'event-info', date: '', location: '', storeId: '', storeName: '',
+    });
   });
 
   it('hero-guide: skeleton is intro → text → spotlight → carousel → takeaways, hero type', () => {
