@@ -29,6 +29,7 @@ import { matchReportHeroNames } from '@/lib/articles/match-report-heroes';
 import { LinkedCards } from '@/components/articles/LinkedCards';
 import { CardTextarea } from '@/components/articles/CardTextarea';
 import { EventInfoFields } from '@/components/articles/EventInfoFields';
+import { DecklistChoiceFields, decklistChoiceToSection, EMPTY_DECKLIST_CHOICE, type DecklistChoice } from '@/components/articles/DecklistChoiceFields';
 import { EMPTY_EVENT_INFO, cleanEventInfo, type EventInfo } from '@/lib/articles/event-info';
 
 const RESULT_BUTTONS: { value: MatchResult; label: string; active: string }[] = [
@@ -53,6 +54,7 @@ export default function CreateArticlePage() {
   const [matches, setMatches] = useState<TemplateMatch[]>(() => resizeMatches([], DEFAULT_ROUNDS));
   const heroNames = useMemo(() => matchReportHeroNames(), []);
   const [eventInfo, setEventInfo] = useState<EventInfo>(EMPTY_EVENT_INFO);
+  const [decklist, setDecklist] = useState<DecklistChoice>(EMPTY_DECKLIST_CHOICE);
   const [saving, setSaving] = useState(false);
   const [restored, setRestored] = useState(false);
   const hydrated = useRef(false);
@@ -68,6 +70,9 @@ export default function CreateArticlePage() {
         const hasEvent = Object.values(draftEvent).some(Boolean);
         if (draft.title || draft.content || draftMatches?.some(matchHasInput) || hasEvent) {
           setEventInfo(draftEvent);
+          if (typeof draft.decklist?.deckId === 'string' && typeof draft.decklist?.link === 'string') {
+            setDecklist({ deckId: draft.decklist.deckId, link: draft.decklist.link });
+          }
           setTitle(draft.title || '');
           setContent(draft.content || '');
           if (ARTICLE_TEMPLATES.some(t => t.key === draft.template)) {
@@ -93,14 +98,14 @@ export default function CreateArticlePage() {
     if (!hydrated.current) return;
     try {
       if (title || content || matches.some(matchHasInput) || Object.values(eventInfo).some(Boolean)) {
-        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, matches, event: eventInfo }));
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, matches, event: eventInfo, decklist }));
       } else {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
       }
     } catch {
       // Storage full/unavailable — quick-write still works without recovery
     }
-  }, [title, content, template, matches, eventInfo]);
+  }, [title, content, template, matches, eventInfo, decklist]);
 
   const updateMatch = (index: number, updates: Partial<TemplateMatch>) => {
     setMatches((prev) => prev.map((m, i) => (i === index ? { ...m, ...updates } : m)));
@@ -121,7 +126,7 @@ export default function CreateArticlePage() {
 
     setSaving(true);
     try {
-      const { contentType, sections } = buildTemplateArticle(template, content, { matches, event: eventInfo });
+      const { contentType, sections } = buildTemplateArticle(template, content, { matches, event: eventInfo, decklist: decklistChoiceToSection(decklist) });
       const result = await articlesClient.createArticle({
         title: title.trim(),
         contentType,
@@ -238,6 +243,8 @@ export default function CreateArticlePage() {
           {template === 'tournament' && (
             <EventInfoFields value={eventInfo} onChange={(updates) => setEventInfo((prev) => ({ ...prev, ...updates }))} />
           )}
+
+          {template === 'tournament' && <DecklistChoiceFields value={decklist} onChange={setDecklist} />}
 
           {template === 'tournament' && (
             <div>

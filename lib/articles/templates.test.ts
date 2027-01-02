@@ -149,6 +149,16 @@ describe('buildTemplateArticle', () => {
     });
   });
 
+  it('tournament: a picked deck or a pasted link lands on the decklist block', () => {
+    const deck = buildTemplateArticle('tournament', '', { decklist: { deckId: 'abc123' } });
+    const link = buildTemplateArticle('tournament', '', { decklist: { exportUrl: 'https://fabrary.net/decks/01J' } });
+    const none = buildTemplateArticle('tournament', '');
+
+    expect(deck.sections.find(s => s.type === 'decklist-block')).toEqual({ type: 'decklist-block', deckId: 'abc123' });
+    expect(link.sections.find(s => s.type === 'decklist-block')).toEqual({ type: 'decklist-block', exportUrl: 'https://fabrary.net/decks/01J' });
+    expect(none.sections.find(s => s.type === 'decklist-block')).toEqual({ type: 'decklist-block' });
+  });
+
   it('hero-guide: skeleton is intro → text → spotlight → carousel → takeaways, hero type', () => {
     const result = buildTemplateArticle('hero-guide', 'Why this hero rocks');
 

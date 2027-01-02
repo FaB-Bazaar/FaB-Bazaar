@@ -19,6 +19,7 @@ interface DecklistBlockEditorProps {
     title?: string;
     deckId?: string; // Deck public ID to fetch from API
     notes?: string;
+    exportUrl?: string; // link to the list kept elsewhere (Fabrary)
   };
   onChange?: (updates: Partial<typeof section>) => void;
   onUpdate?: (updates: Partial<typeof section>) => void;
@@ -226,6 +227,24 @@ export function DecklistBlockEditor({ section, onChange, onUpdate }: DecklistBlo
           </div>
         )}
         </div>
+      </div>
+
+      {/* A list kept elsewhere */}
+      <div>
+        <Label htmlFor="decklistLink" className="font-semibold">
+          Link to the list elsewhere <span className="text-muted-foreground text-sm">(optional)</span>
+        </Label>
+        <Input
+          id="decklistLink"
+          value={section.exportUrl || ''}
+          onChange={(e) => handleChange({ exportUrl: e.target.value.trim() })}
+          placeholder="e.g. https://fabrary.net/decks/…"
+          className="mt-1 bg-background"
+          inputMode="url"
+        />
+        <p className="text-xs text-muted-foreground mt-1">
+          With no deck chosen above, the article shows just this link. With a deck, it becomes the deck&apos;s &quot;View Full List&quot; link.
+        </p>
       </div>
 
       {/* Title Override */}

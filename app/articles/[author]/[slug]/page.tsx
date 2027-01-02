@@ -14,6 +14,8 @@ import type { ArticleDTO } from '@/lib/services/contracts/IArticleService';
 // --- SECURITY: HTML SANITIZATION ---
 import { createSafeInnerHTML } from '@/lib/sanitize-html';
 import { ArticleEventInfo } from '@/components/articles/ArticleEventInfo';
+import { ArticleDecklistLink } from '@/components/articles/ArticleDecklistLink';
+import { decklistLinkView } from '@/lib/articles/decklist-link';
 
 // --- CO-AUTHOR CREDITS ---
 import { contributorsToMetadataAuthors } from '@/lib/articles/contributors';
@@ -388,7 +390,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ author
                   />
                 );
 
-              case 'decklist-block':
+              case 'decklist-block': {
+                // Only a link to a list kept elsewhere (Fabrary): the block has nothing to draw.
+                const decklistLink = decklistLinkView(section);
+                if (decklistLink) return <ArticleDecklistLink key={index} {...decklistLink} />;
                 return (
                   <div
                     key={index}
@@ -396,6 +401,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ author
                     dangerouslySetInnerHTML={createSafeInnerHTML('fab-decklist-block', decklistBlockAttrs(section, { articlePublicId: articleDoc.publicId }))}
                   />
                 );
+              }
 
               case 'buylist-block':
                 return (

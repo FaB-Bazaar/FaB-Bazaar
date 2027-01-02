@@ -24,6 +24,7 @@ export interface ArticleTemplateOptions {
   rounds?: number; // tournament only — event sizes vary
   matches?: TemplateMatch[]; // tournament only — when given, one report per entry (wins over `rounds`)
   event?: Partial<EventInfo>; // tournament only — date, location, store
+  decklist?: { deckId?: string; exportUrl?: string }; // tournament only — a FaB Bazaar deck, or a link to a list elsewhere
 }
 
 export interface ArticleTemplate {
@@ -106,7 +107,11 @@ export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
         { type: 'event-info', ...cleanEventInfo(options?.event) },
         { type: 'text', content },
         { type: 'section-header', title: 'Deck Tech', level: '2' },
-        { type: 'decklist-block' },
+        {
+          type: 'decklist-block',
+          ...(options?.decklist?.deckId ? { deckId: options.decklist.deckId } : {}),
+          ...(options?.decklist?.exportUrl ? { exportUrl: options.decklist.exportUrl } : {}),
+        },
         { type: 'section-header', title: 'Match Breakdown', level: '2' },
         ...reports,
         { type: 'section-header', title: 'Closing Thoughts', level: '2' },
