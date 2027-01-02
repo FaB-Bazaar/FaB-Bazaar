@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft, PenLine, Plus, X } from 'lucide-react';
+import { Loader2, ArrowLeft, PenLine, Plus, X, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { articlesClient } from '@/lib/client';
 import { MdxEditor } from '@/components/MdxEditor';
@@ -50,6 +50,7 @@ export default function CreateArticlePage() {
   const [matches, setMatches] = useState<TemplateMatch[]>(() => resizeMatches([], DEFAULT_ROUNDS));
   const heroNames = useMemo(() => matchReportHeroNames(), []);
   const [saving, setSaving] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [restored, setRestored] = useState(false);
   const hydrated = useRef(false);
 
@@ -101,6 +102,34 @@ export default function CreateArticlePage() {
 
   const records = runningRecords(matches);
   const finalRecord = matches.some((m) => m.result) ? records[records.length - 1] : '';
+
+  // Rounds only count when the tournament template is showing them.
+  const roundNotes = template === 'tournament' ? matches.map((m) => m.notes ?? '') : [];
+  const hasTextToLink = Boolean(content.trim()) || roundNotes.some((n) => n.trim());
+
+  // Volzar finds the card names in the writeup and the round notes and turns
+  // them into card links, in place. Nothing is saved.
+  const handleLinkCards = async () => {
+    setLinking(true);
+    try {
+      const result = await articlesClient.linkCardsInTexts([content, ...roundNotes]);
+      if (!result.success) throw new Error(result.error);
+      const [newContent, ...newNotes] = result.data.texts;
+      setContent(newContent);
+      if (newNotes.length) {
+        setMatches((prev) => prev.map((m, i) => (newNotes[i] !== undefined && m.notes ? { ...m, notes: newNotes[i] } : m)));
+      }
+      toast(
+        result.data.linked > 0
+          ? { title: `Linked ${result.data.linked} card ${result.data.linked === 1 ? 'mention' : 'mentions'}`, description: 'Readers can hover them to see the card.' }
+          : { title: 'No cards to link', description: 'Volzar found no new card names in your text.' }
+      );
+    } catch (error: any) {
+      toast({ title: 'Could not link cards', description: error.message || 'Try again', variant: 'destructive' });
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const handleCreate = async () => {
     if (!title.trim()) {
@@ -342,7 +371,28 @@ export default function CreateArticlePage() {
         </CardContent>
       </Card>
 
-      <Button onClick={handleCreate} disabled={saving} className="w-full" size="lg">
+      <div className="mb-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleLinkCards}
+          disabled={linking || saving || !hasTextToLink}
+          className="w-full"
+        >
+          {linking ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Sparkles className="h-4 w-4 mr-2" />
+          )}
+          {linking ? 'Volzar is reading…' : 'Have Volzar link the cards'}
+        </Button>
+        <p className="text-xs text-muted-foreground mt-1 text-center">
+          Turns card names in your writeup{template === 'tournament' ? ' and round notes' : ''} into card links.
+          Your wording stays as you wrote it. Counts as one Volzar message.
+        </p>
+      </div>
+
+      <Button onClick={handleCreate} disabled={saving || linking} className="w-full" size="lg">
         {saving ? (
           <Loader2 className="h-4 w-4 mr-2 animate-spin" />
         ) : (

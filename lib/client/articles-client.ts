@@ -194,6 +194,26 @@ export async function deleteArticle(
   }
 }
 
+/**
+ * "Have Volzar link the cards": sends the writer's text boxes and gets them
+ * back, same order, with card names wrapped in <InlineCard>. Saves nothing.
+ * Counts as one Volzar message.
+ */
+export async function linkCardsInTexts(
+  texts: string[]
+): Promise<ApiResponse<{ texts: string[]; linked: number }>> {
+  try {
+    const response = await fetch('/api/volzar/tag-cards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts }),
+    });
+    return await handleResponse<{ texts: string[]; linked: number }>(response);
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
 // ====================================
 // Section Management Operations
 // ====================================
