@@ -8,8 +8,19 @@
 
 export type ArticleTemplateKey = 'blank' | 'tournament' | 'hero-guide';
 
+export type MatchResult = 'W' | 'L' | 'D';
+
+// One round as filled in on the create page. Everything is optional: a round
+// left blank still gets its (numbered) match report to fill in later.
+export interface TemplateMatch {
+  hero?: string; // opponent's hero
+  result?: MatchResult | '';
+  notes?: string;
+}
+
 export interface ArticleTemplateOptions {
   rounds?: number; // tournament only — event sizes vary
+  matches?: TemplateMatch[]; // tournament only — when given, one report per entry (wins over `rounds`)
 }
 
 export interface ArticleTemplate {
@@ -23,6 +34,52 @@ export interface ArticleTemplate {
 export const DEFAULT_ROUNDS = 6;
 const MIN_ROUNDS = 1;
 const MAX_ROUNDS = 30;
+
+function clampRounds(n: number): number {
+  return Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, Math.floor(n)));
+}
+
+// The record after each round ("2-1", "2-1-1" once there is a draw). Blank
+// from the first round without a result on — a record with a gap is wrong.
+export function runningRecords(matches: TemplateMatch[]): string[] {
+  let wins = 0;
+  let losses = 0;
+  let draws = 0;
+  let complete = true;
+  return matches.map((m) => {
+    if (m.result === 'W') wins++;
+    else if (m.result === 'L') losses++;
+    else if (m.result === 'D') draws++;
+    else complete = false;
+    if (!complete) return '';
+    return draws > 0 ? `${wins}-${losses}-${draws}` : `${wins}-${losses}`;
+  });
+}
+
+// Grow or shrink the round list to `count` (1–30), keeping what is filled in.
+export function resizeMatches(matches: TemplateMatch[], count: number): TemplateMatch[] {
+  if (!Number.isFinite(count)) return matches;
+  const target = clampRounds(count);
+  if (target <= matches.length) return matches.slice(0, target);
+  return [...matches, ...Array.from({ length: target - matches.length }, () => ({}))];
+}
+
+// Same field set the editor's "Add Section → Match Report" creates.
+function matchReportSections(matches: TemplateMatch[]): any[] {
+  const records = runningRecords(matches);
+  return matches.map((m, i) => ({
+    type: 'match-report',
+    round: `Round ${i + 1}`,
+    opponent: '',
+    hero: (m.hero ?? '').trim(),
+    heroPrintingId: '',
+    result: m.result ?? '',
+    record: records[i],
+    summary: (m.notes ?? '').trim(),
+    sideboard: '',
+    sideboardCards: [],
+  }));
+}
 
 export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
   {
@@ -38,17 +95,16 @@ export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
     description: 'Decklist, round-by-round match reports and key takeaways, ready to fill in.',
     contentType: 'tournament',
     buildSections: (content, options) => {
-      const rounds = Math.min(
-        MAX_ROUNDS,
-        Math.max(MIN_ROUNDS, Math.floor(options?.rounds ?? DEFAULT_ROUNDS))
-      );
+      const reports = options?.matches
+        ? matchReportSections(options.matches.slice(0, MAX_ROUNDS))
+        : Array.from({ length: clampRounds(options?.rounds ?? DEFAULT_ROUNDS) }, () => ({ type: 'match-report' }));
       return [
         { type: 'intro' },
         { type: 'text', content },
         { type: 'section-header', title: 'Deck Tech', level: '2' },
         { type: 'decklist-block' },
         { type: 'section-header', title: 'Match Breakdown', level: '2' },
-        ...Array.from({ length: rounds }, () => ({ type: 'match-report' })),
+        ...reports,
         { type: 'section-header', title: 'Closing Thoughts', level: '2' },
         { type: 'key-takeaways' },
       ];

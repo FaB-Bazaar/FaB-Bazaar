@@ -215,7 +215,7 @@ export async function DELETE(
 
     // Delete using service (includes ownership check)
     const result = await articleService.deleteUserArticle(
-      articleResult.data._id!,
+      publicId,
       authResult.userId
     );
 

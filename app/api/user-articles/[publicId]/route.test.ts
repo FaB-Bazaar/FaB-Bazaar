@@ -26,7 +26,7 @@ vi.mock('next/cache', () => ({
 }));
 
 // Import after mocks are declared so we can use vi.mocked()
-import { PATCH } from './route';
+import { PATCH, DELETE } from './route';
 import { articleService } from '@/lib/services';
 import { authenticateRequest } from '@/lib/auth/multi-auth';
 import { revalidatePath } from 'next/cache';
@@ -155,5 +155,22 @@ describe('publish-time cache revalidation', () => {
     const paths = await publish('hero');
 
     expect(paths).toContain('/guides');
+  });
+});
+
+describe('DELETE', () => {
+  it('deletes by the public id — the service matches on it, not the internal id', async () => {
+    setAuth();
+    mockGet.mockResolvedValue(existingArticle());
+    const mockDelete = vi.mocked(articleService.deleteUserArticle);
+    mockDelete.mockResolvedValue({ success: true, data: true } as any);
+
+    const res = await DELETE(
+      new NextRequest(`http://localhost/api/user-articles/${PUBLIC_ID}`, { method: 'DELETE' }),
+      { params: Promise.resolve({ publicId: PUBLIC_ID }) }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockDelete).toHaveBeenCalledWith(PUBLIC_ID, 'user-123');
   });
 });

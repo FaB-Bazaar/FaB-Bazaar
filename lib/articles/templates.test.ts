@@ -6,7 +6,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ARTICLE_TEMPLATES, buildTemplateArticle } from './templates';
+import { ARTICLE_TEMPLATES, buildTemplateArticle, runningRecords, resizeMatches } from './templates';
+import { matchReportHeroNames } from './match-report-heroes';
 
 describe('ARTICLE_TEMPLATES', () => {
   it('offers blank, tournament and hero-guide templates', () => {
@@ -84,6 +85,51 @@ describe('buildTemplateArticle', () => {
     expect(result.sections.map(s => s.type)).toContain('text');
   });
 
+  it('tournament: rounds filled in on the create page become ready match reports', () => {
+    const result = buildTemplateArticle('tournament', 'Short writeup', {
+      matches: [
+        { hero: 'Kano, Dracai of Aether', result: 'W', notes: 'Blazed them turn 3.' },
+        { hero: 'Bravo, Showstopper', result: 'L', notes: '' },
+        { hero: 'Dash, Inventor Extraordinaire', result: 'D', notes: 'Went to time.' },
+      ],
+    });
+
+    const reports = result.sections.filter(s => s.type === 'match-report');
+    expect(reports).toHaveLength(3);
+    expect(reports[0]).toEqual({
+      type: 'match-report',
+      round: 'Round 1',
+      opponent: '',
+      hero: 'Kano, Dracai of Aether',
+      heroPrintingId: '',
+      result: 'W',
+      record: '1-0',
+      summary: 'Blazed them turn 3.',
+      sideboard: '',
+      sideboardCards: [],
+    });
+    expect(reports.map(r => r.round)).toEqual(['Round 1', 'Round 2', 'Round 3']);
+    expect(reports.map(r => r.record)).toEqual(['1-0', '1-1', '1-1-1']);
+  });
+
+  it('tournament: the matches list wins over the rounds number, and is capped at 30', () => {
+    const two = buildTemplateArticle('tournament', '', { rounds: 9, matches: [{}, {}] });
+    const many = buildTemplateArticle('tournament', '', { matches: Array.from({ length: 40 }, () => ({})) });
+
+    expect(two.sections.filter(s => s.type === 'match-report')).toHaveLength(2);
+    expect(many.sections.filter(s => s.type === 'match-report')).toHaveLength(30);
+  });
+
+  it('tournament: a round left blank is still numbered, and trims what was typed', () => {
+    const result = buildTemplateArticle('tournament', '', {
+      matches: [{ hero: '  Kano  ', result: 'W', notes: '  gg  ' }, {}],
+    });
+
+    const reports = result.sections.filter(s => s.type === 'match-report');
+    expect(reports[0]).toMatchObject({ hero: 'Kano', summary: 'gg' });
+    expect(reports[1]).toMatchObject({ round: 'Round 2', hero: '', result: '', record: '', summary: '' });
+  });
+
   it('hero-guide: skeleton is intro → text → spotlight → carousel → takeaways, hero type', () => {
     const result = buildTemplateArticle('hero-guide', 'Why this hero rocks');
 
@@ -109,5 +155,45 @@ describe('buildTemplateArticle', () => {
 
     expect(result.contentType).toBe('strategy');
     expect(result.sections).toEqual([{ type: 'text', content: 'text' }]);
+  });
+});
+
+describe('runningRecords', () => {
+  it('counts wins-losses, adding draws only once there is one', () => {
+    expect(runningRecords([{ result: 'W' }, { result: 'W' }, { result: 'L' }, { result: 'D' }]))
+      .toEqual(['1-0', '2-0', '2-1', '2-1-1']);
+  });
+
+  it('stops at the first round without a result — a record with a gap would be wrong', () => {
+    expect(runningRecords([{ result: 'W' }, {}, { result: 'W' }])).toEqual(['1-0', '', '']);
+  });
+});
+
+describe('resizeMatches', () => {
+  it('adds blank rounds and keeps what was already filled in', () => {
+    const grown = resizeMatches([{ hero: 'Kano', result: 'W' }], 3);
+
+    expect(grown).toHaveLength(3);
+    expect(grown[0]).toEqual({ hero: 'Kano', result: 'W' });
+  });
+
+  it('drops rounds from the end and clamps to 1–30', () => {
+    const three = [{ hero: 'a' }, { hero: 'b' }, { hero: 'c' }];
+
+    expect(resizeMatches(three, 2)).toEqual([{ hero: 'a' }, { hero: 'b' }]);
+    expect(resizeMatches(three, 0)).toHaveLength(1);
+    expect(resizeMatches(three, 99)).toHaveLength(30);
+    expect(resizeMatches(three, NaN)).toHaveLength(3);
+  });
+});
+
+describe('matchReportHeroNames', () => {
+  it('lists adult and young heroes once each, sorted', () => {
+    const names = matchReportHeroNames();
+
+    expect(names).toContain('Kano, Dracai of Aether');
+    expect(names).toContain('Kano');
+    expect(new Set(names).size).toBe(names.length);
+    expect([...names].sort((a, b) => a.localeCompare(b))).toEqual(names);
   });
 });

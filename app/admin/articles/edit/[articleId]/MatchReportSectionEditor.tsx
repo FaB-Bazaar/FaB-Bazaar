@@ -37,6 +37,15 @@ function capitalizeHeroName(name: string): string {
   }).join(' ');
 }
 
+// Every value the hero dropdown offers. A hero set elsewhere (the create
+// page's round list, a young hero, a class not grouped above) is not among
+// them and gets its own entry so the dropdown still shows it.
+const HERO_OPTION_VALUES = new Set(
+  Object.entries(HERO_INFO)
+    .filter(([_, info]) => HERO_CLASSES.some(c => info.classes.includes(c.toLowerCase())))
+    .map(([heroName]) => capitalizeHeroName(heroName))
+);
+
 interface SideboardCard {
   printingId: string;
   action: 'in' | 'out';
@@ -246,6 +255,9 @@ export function MatchReportSectionEditor({ section, onChange }: MatchReportSecti
               <SelectValue placeholder="Select hero" />
             </SelectTrigger>
             <SelectContent className="max-h-[300px]">
+              {section.hero && !HERO_OPTION_VALUES.has(section.hero) && (
+                <SelectItem value={section.hero}>{section.hero}</SelectItem>
+              )}
               {HERO_CLASSES.map(heroClass => {
                 const heroesInClass = Object.entries(HERO_INFO)
                   .filter(([_, info]) => info.classes.includes(heroClass.toLowerCase()))

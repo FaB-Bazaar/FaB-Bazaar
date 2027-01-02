@@ -4,18 +4,37 @@
 // autosave and publish-time metadata live.
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft, PenLine } from 'lucide-react';
+import { Loader2, ArrowLeft, PenLine, Plus, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { articlesClient } from '@/lib/client';
 import { MdxEditor } from '@/components/MdxEditor';
-import { ARTICLE_TEMPLATES, buildTemplateArticle, DEFAULT_ROUNDS, type ArticleTemplateKey } from '@/lib/articles/templates';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  ARTICLE_TEMPLATES,
+  buildTemplateArticle,
+  DEFAULT_ROUNDS,
+  resizeMatches,
+  runningRecords,
+  type ArticleTemplateKey,
+  type MatchResult,
+  type TemplateMatch,
+} from '@/lib/articles/templates';
+import { matchReportHeroNames } from '@/lib/articles/match-report-heroes';
+
+const RESULT_BUTTONS: { value: MatchResult; label: string; active: string }[] = [
+  { value: 'W', label: 'Win', active: 'border-green-600 bg-green-600 text-white' },
+  { value: 'L', label: 'Loss', active: 'border-red-600 bg-red-600 text-white' },
+  { value: 'D', label: 'Draw', active: 'border-yellow-600 bg-yellow-600 text-white' },
+];
+
+const matchHasInput = (m: TemplateMatch) => Boolean(m.hero || m.result || m.notes);
 
 // Unsaved quick-write drafts survive refresh/accidental close via localStorage.
 const DRAFT_STORAGE_KEY = 'fab-quickwrite-draft';
@@ -28,7 +47,8 @@ export default function CreateArticlePage() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [template, setTemplate] = useState<ArticleTemplateKey>('blank');
-  const [rounds, setRounds] = useState(DEFAULT_ROUNDS);
+  const [matches, setMatches] = useState<TemplateMatch[]>(() => resizeMatches([], DEFAULT_ROUNDS));
+  const heroNames = useMemo(() => matchReportHeroNames(), []);
   const [saving, setSaving] = useState(false);
   const [restored, setRestored] = useState(false);
   const hydrated = useRef(false);
@@ -39,14 +59,18 @@ export default function CreateArticlePage() {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
         const draft = JSON.parse(raw);
-        if (draft.title || draft.content) {
+        const draftMatches: TemplateMatch[] | null = Array.isArray(draft.matches) ? draft.matches : null;
+        if (draft.title || draft.content || draftMatches?.some(matchHasInput)) {
           setTitle(draft.title || '');
           setContent(draft.content || '');
           if (ARTICLE_TEMPLATES.some(t => t.key === draft.template)) {
             setTemplate(draft.template);
           }
-          if (Number.isFinite(draft.rounds)) {
-            setRounds(draft.rounds);
+          if (draftMatches?.length) {
+            setMatches(resizeMatches(draftMatches, draftMatches.length));
+          } else if (Number.isFinite(draft.rounds)) {
+            // Draft saved before rounds could be filled in here
+            setMatches(resizeMatches([], draft.rounds));
           }
           setRestored(true);
         }
@@ -61,15 +85,22 @@ export default function CreateArticlePage() {
   useEffect(() => {
     if (!hydrated.current) return;
     try {
-      if (title || content) {
-        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, rounds }));
+      if (title || content || matches.some(matchHasInput)) {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ title, content, template, matches }));
       } else {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
       }
     } catch {
       // Storage full/unavailable — quick-write still works without recovery
     }
-  }, [title, content, template, rounds]);
+  }, [title, content, template, matches]);
+
+  const updateMatch = (index: number, updates: Partial<TemplateMatch>) => {
+    setMatches((prev) => prev.map((m, i) => (i === index ? { ...m, ...updates } : m)));
+  };
+
+  const records = runningRecords(matches);
+  const finalRecord = matches.some((m) => m.result) ? records[records.length - 1] : '';
 
   const handleCreate = async () => {
     if (!title.trim()) {
@@ -83,7 +114,7 @@ export default function CreateArticlePage() {
 
     setSaving(true);
     try {
-      const { contentType, sections } = buildTemplateArticle(template, content, { rounds });
+      const { contentType, sections } = buildTemplateArticle(template, content, { matches });
       const result = await articlesClient.createArticle({
         title: title.trim(),
         contentType,
@@ -187,24 +218,6 @@ export default function CreateArticlePage() {
             </div>
           </div>
 
-          {template === 'tournament' && (
-            <div>
-              <Label htmlFor="rounds">Number of rounds</Label>
-              <Input
-                id="rounds"
-                type="number"
-                min={1}
-                max={30}
-                value={rounds}
-                onChange={(e) => setRounds(Number(e.target.value))}
-                className="mt-1 w-32"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                One match report per round — add or remove more later in the editor.
-              </p>
-            </div>
-          )}
-
           <div>
             <Label htmlFor="title">Title *</Label>
             <Input
@@ -215,8 +228,113 @@ export default function CreateArticlePage() {
             />
           </div>
 
+          {template === 'tournament' && (
+            <div>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <Label htmlFor="rounds">Number of rounds</Label>
+                  <Input
+                    id="rounds"
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={matches.length}
+                    onChange={(e) => setMatches((prev) => resizeMatches(prev, Number(e.target.value)))}
+                    className="mt-1 w-32"
+                  />
+                </div>
+                {finalRecord && (
+                  <p className="text-sm text-muted-foreground" data-testid="final-record">
+                    Record: <span className="font-semibold text-foreground">{finalRecord}</span>
+                  </p>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Pick each opponent&apos;s hero, how it went, and a line or two about the game. Leave
+                anything blank — you can finish it in the editor.
+              </p>
+
+              <datalist id="match-hero-names">
+                {heroNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+
+              <ol className="mt-3 space-y-3">
+                {matches.map((match, i) => (
+                  <li key={i} className="rounded-lg border p-3" data-testid={`round-${i + 1}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="w-20 shrink-0 text-sm font-medium">Round {i + 1}</span>
+                      <Input
+                        aria-label={`Round ${i + 1} opponent's hero`}
+                        list="match-hero-names"
+                        value={match.hero ?? ''}
+                        onChange={(e) => updateMatch(i, { hero: e.target.value })}
+                        placeholder="Opponent's hero"
+                        autoComplete="off"
+                        className="min-w-[12rem] flex-1"
+                      />
+                      <div role="radiogroup" aria-label={`Round ${i + 1} result`} className="flex gap-1">
+                        {RESULT_BUTTONS.map((r) => (
+                          <button
+                            key={r.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={match.result === r.value}
+                            onClick={() => updateMatch(i, { result: match.result === r.value ? '' : r.value })}
+                            className={`h-10 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              match.result === r.value ? r.active : 'border-border hover:border-primary/50'
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                      {records[i] && (
+                        <span className="text-sm tabular-nums text-muted-foreground">{records[i]}</span>
+                      )}
+                      {matches.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove round ${i + 1}`}
+                          onClick={() => setMatches((prev) => prev.filter((_, j) => j !== i))}
+                          className="ml-auto"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <Textarea
+                      aria-label={`Round ${i + 1} notes`}
+                      value={match.notes ?? ''}
+                      onChange={(e) => updateMatch(i, { notes: e.target.value })}
+                      placeholder="What happened? (optional)"
+                      rows={2}
+                      className="mt-2"
+                    />
+                  </li>
+                ))}
+              </ol>
+
+              {matches.length < 30 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setMatches((prev) => resizeMatches(prev, prev.length + 1))}
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add round
+                </Button>
+              )}
+            </div>
+          )}
+
           <div>
-            <Label>Your article</Label>
+            <Label>{template === 'tournament' ? 'Short writeup' : 'Your article'}</Label>
             <div className="mt-2">
               <MdxEditor value={content} onChange={setContent} />
             </div>
