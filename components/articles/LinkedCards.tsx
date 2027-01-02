@@ -1,17 +1,19 @@
 "use client";
 
-// The card links in one text box, listed under it, so the writer can fix what
-// a link points at without editing the tag by hand: switch pitch (a bare
-// "Zipper Hit" could be any of three), pick another printing, or remove a
-// link that should not be one. Renders nothing while the text has no links.
+// Sits under one text box. A "Link cards" button finds the card names in THAT
+// box (plain name matching on the server, no AI) and turns them into links;
+// the links are then listed so the writer can fix what one points at without
+// editing the tag by hand: switch pitch (a bare "Zipper Hit" could be any of
+// three), pick another printing, or remove a link that should not be one.
 
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Link2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { sortPrintings } from '@/lib/fab-constants';
 import { getPrintingLabel } from '@/components/deck/editor/PrintingSelectorDialog';
+import { articlesClient } from '@/lib/client';
 import { listInlineCardLinks, replaceInlineCardPrinting, removeInlineCardLink } from '@/lib/articles/inline-card-links';
 
 interface PrintingInfo {
@@ -73,6 +75,24 @@ export function LinkedCards({ value, onChange, className }: LinkedCardsProps) {
   const links = useMemo(() => listInlineCardLinks(value), [value]);
   const [, setLoaded] = useState(0); // bumps when a cache fills
   const [choosing, setChoosing] = useState<number | null>(null); // link position with the printing dialog open
+  const [linking, setLinking] = useState(false);
+  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+
+  const linkCards = async () => {
+    setLinking(true);
+    setNote(null);
+    try {
+      const result = await articlesClient.linkCardsInTexts([value]);
+      if (!result.success) throw new Error(result.error);
+      const { linked } = result.data;
+      if (linked > 0) onChange(result.data.texts[0]);
+      setNote({ text: linked > 0 ? `Linked ${linked} card ${linked === 1 ? 'name' : 'names'}` : 'No new card names found' });
+    } catch (error: any) {
+      setNote({ text: error?.message || 'Could not link cards', error: true });
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const idsKey = [...new Set(links.map((l) => l.printingId))].join(',');
   useEffect(() => {
@@ -95,13 +115,32 @@ export function LinkedCards({ value, onChange, className }: LinkedCardsProps) {
     return () => { cancelled = true; };
   }, [idsKey]);
 
-  if (links.length === 0) return null;
-
   const choosingLink = choosing !== null ? links[choosing] : undefined;
   const choosingInfo = choosingLink ? printingCache.get(choosingLink.printingId) : undefined;
 
   return (
-    <div className={cn('rounded-md border bg-muted/20 p-2', className)} data-testid="linked-cards">
+    <div className={className} data-testid="link-cards-box">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={linkCards}
+          disabled={linking || !value.trim()}
+          title="Finds card names in this box and turns them into card links"
+        >
+          {linking ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Link2 className="h-3 w-3 mr-1" />}
+          Link cards
+        </Button>
+        {note && (
+          <span role="status" className={cn('text-xs', note.error ? 'text-destructive' : 'text-muted-foreground')}>
+            {note.text}
+          </span>
+        )}
+      </div>
+
+      {links.length > 0 && (
+      <div className="mt-2 rounded-md border bg-muted/20 p-2" data-testid="linked-cards">
       <p className="text-xs font-medium text-muted-foreground mb-1">
         Linked cards — check the pitch and printing
       </p>
@@ -167,6 +206,8 @@ export function LinkedCards({ value, onChange, className }: LinkedCardsProps) {
           );
         })}
       </ul>
+      </div>
+      )}
 
       {choosingLink && choosingInfo && (
         <PrintingDialog
