@@ -27,6 +27,7 @@ import {
   type TemplateMatch,
 } from '@/lib/articles/templates';
 import { matchReportHeroNames } from '@/lib/articles/match-report-heroes';
+import { LinkedCards } from '@/components/articles/LinkedCards';
 
 const RESULT_BUTTONS: { value: MatchResult; label: string; active: string }[] = [
   { value: 'W', label: 'Win', active: 'border-green-600 bg-green-600 text-white' },
@@ -341,6 +342,11 @@ export default function CreateArticlePage() {
                       onChange={(e) => updateMatch(i, { notes: e.target.value })}
                       placeholder="What happened? (optional)"
                       rows={2}
+                      className="mt-2"
+                    />
+                    <LinkedCards
+                      value={match.notes ?? ''}
+                      onChange={(notes) => updateMatch(i, { notes })}
                       className="mt-2"
                     />
                   </li>

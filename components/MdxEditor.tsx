@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Search, Info, Images, Plus, X } from 'lucide-react';
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
 import { Card, CardContent } from '@/components/ui/card';
+import { LinkedCards } from '@/components/articles/LinkedCards';
 import { CARD_ROW_SIZES, DEFAULT_CARD_ROW_SIZE, buildCardRowMdx, type CardRowSize } from '@/lib/articles/card-row';
 
 interface MdxEditorProps {
@@ -291,7 +292,9 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
         className="font-mono text-sm"
         placeholder="Write your Markdown/MDX content here...&#10;&#10;Examples:&#10;- **<InlineCard printingId=&quot;abc123&quot;>Card Name</InlineCard>**&#10;- <CardRow size=&quot;small&quot;> with <CardImage printingId=&quot;abc123&quot; /> inside (Insert Card Row)&#10;- Regular markdown content&#10;- ## Headings and **bold text**"
       />
-      
+
+      <LinkedCards value={value} onChange={onChange} />
+
       <CardSearchDialog
         open={isSearchOpen}
         onOpenChange={setIsSearchOpen}

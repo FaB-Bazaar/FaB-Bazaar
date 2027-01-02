@@ -18,6 +18,7 @@ import { Plus, X, ArrowUp, ArrowDown, Loader2, Search } from 'lucide-react';
 import { HERO_INFO } from '@/lib/fab-constants';
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
 import InlineCardThumbnail from '@/components/heroes/InlineCardThumbnail';
+import { LinkedCards } from '@/components/articles/LinkedCards';
 
 // Hero classes for grouping
 const HERO_CLASSES = [
@@ -352,6 +353,11 @@ export function MatchReportSectionEditor({ section, onChange }: MatchReportSecti
           placeholder="Describe key moments, strategy, and how the match played out. Use Insert Card to reference specific cards."
           className="mt-1 font-mono text-sm"
           rows={4}
+        />
+        <LinkedCards
+          value={section.summary || ''}
+          onChange={(summary) => onChange({ summary })}
+          className="mt-2"
         />
       </div>
 

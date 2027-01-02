@@ -1,0 +1,40 @@
+/**
+ * The card links in a piece of article text, and swapping the printing one of
+ * them points at (the editor's "change pitch / change printing").
+ */
+import { describe, it, expect } from 'vitest';
+import { listInlineCardLinks, replaceInlineCardPrinting } from './inline-card-links';
+
+const text = 'A <InlineCard printingId="zip-red">Zipper Hit</InlineCard> then <InlineCard printingId="cnc">CnC</InlineCard>, and <InlineCard printingId="zip-red">Zipper Hit</InlineCard> again.';
+
+describe('listInlineCardLinks', () => {
+  it('lists every link in order, repeats included', () => {
+    expect(listInlineCardLinks(text)).toEqual([
+      { printingId: 'zip-red', label: 'Zipper Hit' },
+      { printingId: 'cnc', label: 'CnC' },
+      { printingId: 'zip-red', label: 'Zipper Hit' },
+    ]);
+  });
+
+  it('finds nothing in plain text', () => {
+    expect(listInlineCardLinks('Just words, and a <CardImage printingId="x" />.')).toEqual([]);
+  });
+});
+
+describe('replaceInlineCardPrinting', () => {
+  it('changes only the link at that position, keeping its words', () => {
+    const result = replaceInlineCardPrinting(text, 2, 'zip-blue');
+
+    expect(listInlineCardLinks(result)).toEqual([
+      { printingId: 'zip-red', label: 'Zipper Hit' },
+      { printingId: 'cnc', label: 'CnC' },
+      { printingId: 'zip-blue', label: 'Zipper Hit' },
+    ]);
+    expect(result.replace('zip-blue', 'zip-red')).toBe(text);
+  });
+
+  it('leaves the text alone for a position that is not there or an unsafe id', () => {
+    expect(replaceInlineCardPrinting(text, 9, 'zip-blue')).toBe(text);
+    expect(replaceInlineCardPrinting(text, 0, 'x"><script>')).toBe(text);
+  });
+});
