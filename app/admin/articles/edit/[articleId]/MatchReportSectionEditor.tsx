@@ -19,6 +19,8 @@ import { HERO_INFO } from '@/lib/fab-constants';
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
 import InlineCardThumbnail from '@/components/heroes/InlineCardThumbnail';
 import { LinkedCards } from '@/components/articles/LinkedCards';
+import { CardTextarea } from '@/components/articles/CardTextarea';
+import { toDisplayText, fromDisplayText } from '@/lib/articles/card-link-text';
 
 // Hero classes for grouping
 const HERO_CLASSES = [
@@ -156,15 +158,17 @@ export function MatchReportSectionEditor({ section, onChange }: MatchReportSecti
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
       const textToInsert = `<InlineCard printingId="${printingId}">${cardName}</InlineCard>`;
-      const currentValue = section.summary || '';
-      const newText = currentValue.substring(0, start) + textToInsert + currentValue.substring(end);
+      // The box shows plain words (card links hidden), so its text and cursor
+      // are in display terms: go back to the stored text, keeping the links.
+      const shown = textarea.value;
+      const newText = shown.substring(0, start) + textToInsert + shown.substring(end);
 
-      onChange({ summary: newText });
+      onChange({ summary: fromDisplayText(newText, section.summary || '') });
 
       // Restore cursor position after the inserted text
       setTimeout(() => {
         textarea.focus();
-        textarea.selectionStart = textarea.selectionEnd = start + textToInsert.length;
+        textarea.selectionStart = textarea.selectionEnd = start + toDisplayText(textToInsert).length;
       }, 0);
     }
     setShowSummaryCardSearch(false);
@@ -345,11 +349,11 @@ export function MatchReportSectionEditor({ section, onChange }: MatchReportSecti
             Insert Card
           </Button>
         </div>
-        <Textarea
+        <CardTextarea
           ref={summaryRef}
           id="matchSummary"
           value={section.summary || ''}
-          onChange={(e) => onChange({ summary: e.target.value })}
+          onChange={(summary) => onChange({ summary })}
           placeholder="Describe key moments, strategy, and how the match played out. Use Insert Card to reference specific cards."
           className="mt-1 font-mono text-sm"
           rows={4}

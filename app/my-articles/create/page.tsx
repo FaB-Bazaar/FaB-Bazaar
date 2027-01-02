@@ -15,7 +15,6 @@ import { Loader2, ArrowLeft, PenLine, Plus, X, Link2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { articlesClient } from '@/lib/client';
 import { MdxEditor } from '@/components/MdxEditor';
-import { Textarea } from '@/components/ui/textarea';
 import {
   ARTICLE_TEMPLATES,
   buildTemplateArticle,
@@ -28,6 +27,7 @@ import {
 } from '@/lib/articles/templates';
 import { matchReportHeroNames } from '@/lib/articles/match-report-heroes';
 import { LinkedCards } from '@/components/articles/LinkedCards';
+import { CardTextarea } from '@/components/articles/CardTextarea';
 
 const RESULT_BUTTONS: { value: MatchResult; label: string; active: string }[] = [
   { value: 'W', label: 'Win', active: 'border-green-600 bg-green-600 text-white' },
@@ -337,10 +337,10 @@ export default function CreateArticlePage() {
                         </Button>
                       )}
                     </div>
-                    <Textarea
+                    <CardTextarea
                       aria-label={`Round ${i + 1} notes`}
                       value={match.notes ?? ''}
-                      onChange={(e) => updateMatch(i, { notes: e.target.value })}
+                      onChange={(notes) => updateMatch(i, { notes })}
                       placeholder="What happened? (optional)"
                       rows={2}
                       className="mt-2"

@@ -2,11 +2,12 @@
 
 import React, { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { Search, Info, Images, Plus, X } from 'lucide-react';
 import CardSearchDialog from '@/components/dialogs/cards/card-search-dialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { LinkedCards } from '@/components/articles/LinkedCards';
+import { CardTextarea } from '@/components/articles/CardTextarea';
+import { toDisplayText, fromDisplayText } from '@/lib/articles/card-link-text';
 import { CARD_ROW_SIZES, DEFAULT_CARD_ROW_SIZE, buildCardRowMdx, type CardRowSize } from '@/lib/articles/card-row';
 
 interface MdxEditorProps {
@@ -124,11 +125,13 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
         textToInsert + 
         textarea.value.substring(end);
       
-      onChange(newText);
+      // The box shows plain words (card links hidden), so its text and cursor
+      // are in display terms: go back to the stored text, keeping the links.
+      onChange(fromDisplayText(newText, value));
 
       setTimeout(() => {
         textarea.focus();
-        textarea.selectionStart = textarea.selectionEnd = start + textToInsert.length;
+        textarea.selectionStart = textarea.selectionEnd = start + toDisplayText(textToInsert).length;
       }, 0);
     }
   };
@@ -284,10 +287,10 @@ export function MdxEditor({ value, onChange, rows = 15 }: MdxEditorProps) {
         </Card>
       )}
 
-      <Textarea
+      <CardTextarea
         ref={textareaRef}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         rows={rows}
         className="font-mono text-sm"
         placeholder="Write your Markdown/MDX content here...&#10;&#10;Examples:&#10;- **<InlineCard printingId=&quot;abc123&quot;>Card Name</InlineCard>**&#10;- <CardRow size=&quot;small&quot;> with <CardImage printingId=&quot;abc123&quot; /> inside (Insert Card Row)&#10;- Regular markdown content&#10;- ## Headings and **bold text**"
